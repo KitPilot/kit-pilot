@@ -1,0 +1,200 @@
+import type { ApiHandlerCreateMessageMetadata } from "../../api"
+import type { ApiStream } from "../../api/transform/stream"
+
+import { REVIEWER_SYSTEM_PROMPT } from "./prompt"
+import {
+	MAX_TOTAL_READ_CHARS,
+	REVIEWER_TOOLS,
+	parseSubmitReview,
+	resolveInWorkspace,
+	sliceLines,
+} from "./reviewerTools"
+import { MAX_REVIEW_REQUESTS, type TaskReview } from "./types"
+
+/**
+ * The loop of the reviewer: send the inputs, run the read-only tools that the
+ * reviewer calls, and stop when it calls `submit_review`. It does not depend
+ * on `Task` or on VS Code, so it can be tested with fakes.
+ */
+
+export interface ReviewerHandler {
+	createMessage(systemPrompt: string, messages: any[], metadata?: ApiHandlerCreateMessageMetadata): ApiStream
+}
+
+export interface ReviewerWorkspace {
+	cwd: string
+	/** False if `.kitpilotignore` blocks the path. */
+	isAllowed(absolutePath: string): boolean
+	readFile(absolutePath: string): Promise<string>
+	searchFiles(absoluteDir: string, regex: string, filePattern?: string): Promise<string>
+	listFiles(absoluteDir: string, recursive: boolean): Promise<string>
+}
+
+export interface RequestUsage {
+	inputTokens: number
+	outputTokens: number
+	cacheReadTokens?: number
+	cacheWriteTokens?: number
+	totalCost?: number
+}
+
+export interface RunReviewerOptions {
+	handler: ReviewerHandler
+	workspace: ReviewerWorkspace
+	taskId: string
+	firstMessage: string
+	/** Called before each request. Returns a reason to stop, or undefined to go on. */
+	shouldStop(): Promise<string | undefined>
+	/** True when the review must stop at once, also during a request. */
+	isCancelled?(): boolean
+	/** Called after each request with its usage. */
+	onUsage(usage: RequestUsage): void
+	onProgress(progress: string): void
+	maxRequests?: number
+}
+
+export type RunReviewerResult =
+	| { outcome: "done"; review: TaskReview }
+	| { outcome: "stopped"; reason: string }
+	| { outcome: "failed"; error: string }
+
+interface ToolCall {
+	id: string
+	name: string
+	input: Record<string, unknown>
+}
+
+function parseArguments(text: string): Record<string, unknown> {
+	try {
+		const value = JSON.parse(text || "{}")
+		return value && typeof value === "object" ? value : {}
+	} catch {
+		return {}
+	}
+}
+
+async function runReadTool(
+	call: ToolCall,
+	workspace: ReviewerWorkspace,
+	budget: { readChars: number },
+	onProgress: (progress: string) => void,
+): Promise<string> {
+	const requested = String(call.input.path ?? "")
+	const absolute = resolveInWorkspace(workspace.cwd, requested)
+	if (!absolute) return `Error: ${requested || "(empty)"} is not a path inside the workspace.`
+	if (!workspace.isAllowed(absolute)) return `Error: .kitpilotignore blocks ${requested}.`
+
+	try {
+		switch (call.name) {
+			case "read_file": {
+				if (budget.readChars >= MAX_TOTAL_READ_CHARS) {
+					return "Error: the reading budget of this review is used up. Submit the review with what you know."
+				}
+				onProgress(`Reading ${requested}`)
+				const content = await workspace.readFile(absolute)
+				const { text, total, end } = sliceLines(content, Number(call.input.start_line) || 1)
+				budget.readChars += text.length
+				const more =
+					end < total
+						? `\n[Lines ${end + 1}-${total} not shown. Call read_file with start_line ${end + 1}.]`
+						: ""
+				return `${requested} (${total} lines)\n${text}${more}`
+			}
+			case "search_files": {
+				onProgress(`Searching ${requested} for ${String(call.input.regex ?? "")}`)
+				const result = await workspace.searchFiles(
+					absolute,
+					String(call.input.regex ?? ""),
+					typeof call.input.file_pattern === "string" ? call.input.file_pattern : undefined,
+				)
+				return result || "No matches."
+			}
+			case "list_files": {
+				onProgress(`Listing ${requested}`)
+				const result = await workspace.listFiles(absolute, call.input.recursive === true)
+				return result || "No files."
+			}
+			default:
+				return `Error: ${call.name} is not a tool of the reviewer.`
+		}
+	} catch (error) {
+		return `Error: ${error instanceof Error ? error.message : String(error)}`
+	}
+}
+
+export async function runReviewer(options: RunReviewerOptions): Promise<RunReviewerResult> {
+	const { handler, workspace, onProgress } = options
+	const maxRequests = options.maxRequests ?? MAX_REVIEW_REQUESTS
+	const messages: any[] = [{ role: "user", content: [{ type: "text", text: options.firstMessage }] }]
+	const budget = { readChars: 0 }
+
+	for (let request = 1; request <= maxRequests; request++) {
+		const stopReason = await options.shouldStop()
+		if (stopReason) return { outcome: "stopped", reason: stopReason }
+
+		let text = ""
+		const calls: ToolCall[] = []
+		try {
+			const stream = handler.createMessage(REVIEWER_SYSTEM_PROMPT, messages, {
+				taskId: options.taskId,
+				purpose: "review",
+				tools: REVIEWER_TOOLS,
+			})
+			for await (const chunk of stream) {
+				if (options.isCancelled?.()) break
+				if (chunk.type === "text") {
+					text += chunk.text
+				} else if (chunk.type === "tool_call") {
+					calls.push({ id: chunk.id, name: chunk.name, input: parseArguments(chunk.arguments) })
+				} else if (chunk.type === "usage") {
+					options.onUsage({
+						inputTokens: chunk.inputTokens,
+						outputTokens: chunk.outputTokens,
+						cacheReadTokens: chunk.cacheReadTokens,
+						cacheWriteTokens: chunk.cacheWriteTokens,
+						totalCost: chunk.totalCost,
+					})
+				}
+			}
+		} catch (error) {
+			return { outcome: "failed", error: error instanceof Error ? error.message : String(error) }
+		}
+		if (options.isCancelled?.()) return { outcome: "stopped", reason: "cancelled" }
+
+		const assistant: any[] = []
+		if (text.trim()) assistant.push({ type: "text", text })
+		for (const call of calls) assistant.push({ type: "tool_use", id: call.id, name: call.name, input: call.input })
+		messages.push({
+			role: "assistant",
+			content: assistant.length > 0 ? assistant : [{ type: "text", text: "(empty)" }],
+		})
+
+		if (calls.length === 0) {
+			messages.push({
+				role: "user",
+				content: [{ type: "text", text: "Use the tools. When the review is complete, call submit_review." }],
+			})
+			continue
+		}
+
+		const results: any[] = []
+		for (const call of calls) {
+			if (call.name === "submit_review") {
+				const parsed = parseSubmitReview(call.input)
+				if ("review" in parsed) return { outcome: "done", review: parsed.review }
+				results.push({
+					type: "tool_result",
+					tool_use_id: call.id,
+					content: `Error: ${parsed.error} Call submit_review again.`,
+				})
+				continue
+			}
+			if (options.isCancelled?.()) return { outcome: "stopped", reason: "cancelled" }
+			const content = await runReadTool(call, workspace, budget, onProgress)
+			results.push({ type: "tool_result", tool_use_id: call.id, content })
+		}
+		messages.push({ role: "user", content: results })
+	}
+
+	return { outcome: "failed", error: `The reviewer did not submit a review within ${maxRequests} requests.` }
+}

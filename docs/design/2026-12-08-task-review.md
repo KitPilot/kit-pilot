@@ -1,6 +1,6 @@
 # Task review: design for phase 1
 
-Status: proposed. Date: 2026-12-08.
+Status: phase 1 built. Date: 2026-12-08.
 
 ## Problem
 
@@ -34,8 +34,8 @@ first model. This design adds a similar review to KitPilot.
 
 1. The model calls `attempt_completion`. The chat shows the "Task Completed"
    card, as now.
-2. The card shows a **Review** button. The tooltip shows the reviewer model and
-   an estimate of the cost.
+2. The card shows a **Review** button. The tooltip tells what the review does.
+   The review card shows the reviewer model and the cost of the review.
 3. The user clicks **Review**. A review card shows the progress, for example
    "Reading `src/auth.ts`".
 4. The review card shows:
@@ -66,16 +66,16 @@ first model. This design adds a similar review to KitPilot.
 
 ## Settings
 
-| Setting                      | Values                    | Default |
-| ---------------------------- | ------------------------- | ------- |
-| `kit-pilot.taskReview.mode`  | `off`, `ask`, `auto`      | `ask`   |
-| `kit-pilot.taskReview.model` | `auto`, or a model family | `auto`  |
+| Setting                      | Values                           | Default       |
+| ---------------------------- | -------------------------------- | ------------- |
+| `kit-pilot.taskReview.mode`  | `off`, `ask`, `auto`             | `ask`         |
+| `kit-pilot.taskReview.model` | `otherFamily`, or a model family | `otherFamily` |
 
 - `off` hides the **Review** button.
 - `ask` shows the button after each completion.
 - `auto` starts the review after each completion. The user still decides the
   result.
-- With `auto` as the model, KitPilot selects a model from a different family
+- With `otherFamily` as the model, KitPilot selects a model from a different family
   than the working model: a GPT model reviews a Claude model, and a Claude model
   reviews other families. From the Copilot model list, KitPilot uses the first
   available model in a fixed preference list for that family, or else the
@@ -244,15 +244,16 @@ review or a new task removes the old threads.
 
 ### Cost
 
-Before each reviewer request, the service stops the review if the remaining
-auto-approval cost cap (`allowedMaxCost` minus the current window cost from
-`getApiMetrics`) is reached. The reviewer cost and tokens are stored on the
+Before each reviewer request, the service stops the review if the cost of the
+current budget window (`getBudgetWindowTreeCost`, or `getApiMetrics` if that
+fails) has reached `allowedMaxCost`. The card then shows the failure and a
+**Retry** button. The reviewer cost and tokens are stored on the
 `task_review` message, and `getApiMetrics` adds them to the task total and token
 counts (not to `contextTokens`), so the total and the `allowedMaxCost` check
 include them. They are not written as `api_req_started` messages, because the
-webview clears the completion buttons when it sees one. The estimate on the
-button uses the size of the inputs, and is given in premium requests for
-Copilot and in cost for other providers.
+webview clears the completion buttons when it sees one. Phase 1 gives no cost
+estimate before the review starts. Copilot reports a cost of zero, so an
+estimate in cost would not be correct.
 
 ## Errors
 

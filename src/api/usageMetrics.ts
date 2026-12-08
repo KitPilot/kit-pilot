@@ -25,7 +25,7 @@ import * as path from "path"
 
 import { getGlobalKitPilotDirectory } from "../services/kitpilot-config"
 
-export type UsagePurpose = "main" | "condense" | "enhance" | "error-analysis" | "title" | "other"
+export type UsagePurpose = "main" | "condense" | "enhance" | "error-analysis" | "title" | "review" | "other"
 
 export interface UsageSample {
 	inputTokens: number

@@ -258,6 +258,7 @@
 	"soundEnabled": false,
 	"soundVolume": 0.5,
 	"taskHistory": [],
+	"taskReviewMode": "ask",
 	"terminalCommandDelay": 0,
 	"terminalPowershellCounter": false,
 	"terminalShellIntegrationDisabled": true,

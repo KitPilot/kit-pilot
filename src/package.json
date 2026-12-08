@@ -164,6 +164,12 @@
 				"command": "kit-pilot.toggleAutoApprove",
 				"title": "%command.toggleAutoApprove.title%",
 				"category": "%configuration.title%"
+			},
+			{
+				"command": "kit-pilot.resolveReviewThread",
+				"title": "%command.resolveReviewThread.title%",
+				"icon": "$(check)",
+				"category": "%configuration.title%"
 			}
 		],
 		"menus": {
@@ -249,6 +255,19 @@
 					"command": "kit-pilot.popoutButtonClicked",
 					"group": "overflow@2",
 					"when": "activeWebviewPanelId == kit-pilot.TabPanelProvider"
+				}
+			],
+			"comments/commentThread/title": [
+				{
+					"command": "kit-pilot.resolveReviewThread",
+					"group": "navigation",
+					"when": "commentController == kitpilot-review && commentThread == open"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "kit-pilot.resolveReviewThread",
+					"when": "false"
 				}
 			]
 		},
@@ -440,6 +459,26 @@
 					"default": false,
 					"description": "%settings.debugProxy.tlsInsecure.description%",
 					"markdownDescription": "%settings.debugProxy.tlsInsecure.description%"
+				},
+				"kit-pilot.taskReview.mode": {
+					"type": "string",
+					"enum": [
+						"off",
+						"ask",
+						"auto"
+					],
+					"enumDescriptions": [
+						"%settings.taskReview.mode.off%",
+						"%settings.taskReview.mode.ask%",
+						"%settings.taskReview.mode.auto%"
+					],
+					"default": "ask",
+					"description": "%settings.taskReview.mode.description%"
+				},
+				"kit-pilot.taskReview.model": {
+					"type": "string",
+					"default": "otherFamily",
+					"description": "%settings.taskReview.model.description%"
 				}
 			}
 		}

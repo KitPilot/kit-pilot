@@ -529,5 +529,47 @@
 	},
 	"home": {
 		"tagline": "Cleared for takeoff. What are we building?"
+	},
+	"taskReview": {
+		"title": "Task review",
+		"button": {
+			"review": "Review",
+			"again": "Review again",
+			"tooltip": "A model of a different family examines the work and the claims of this task. The review does not change files."
+		},
+		"running": "The review is in progress",
+		"sameModel": "No model of a different family is available. The model that did the task reviews it.",
+		"cancelled": "Cancelled: the task continued.",
+		"failed": "The review did not complete.",
+		"retry": "Retry",
+		"noDiff": "No diff was available. The review used the tool calls of the task only.",
+		"claims": "Claims",
+		"findings": "Findings",
+		"suggestion": "Suggested fix:",
+		"openChanges": "Open changes",
+		"copy": "Copy findings",
+		"approve": "Approve",
+		"requestChanges": "Request changes",
+		"requestChangesTooltip": "Send the blocking findings and the unsupported claims to the model. The task continues.",
+		"reject": "Reject",
+		"rejectTooltip": "Restore the files to the start of the task. KitPilot asks you before it changes files.",
+		"verdict": {
+			"approve": "Approve",
+			"changes_requested": "Changes requested",
+			"reject": "Reject"
+		},
+		"claimStatus": {
+			"supported": "Supported",
+			"not_supported": "Not supported",
+			"contradicted": "Contradicted"
+		},
+		"decided": {
+			"approve": "You approved the work.",
+			"changes_requested": "You requested changes. KitPilot sent the findings to the model.",
+			"reject": "You rejected the work."
+		},
+		"restored": "KitPilot restored the files to the start of the task.",
+		"notRestored": "The files did not change.",
+		"stale": "The task continued after this review. The actions are not available."
 	}
 }

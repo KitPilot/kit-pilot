@@ -7,6 +7,7 @@ import type { ModeConfig, PromptComponent } from "./mode.js"
 import type { Experiments } from "./experiment.js"
 import type { ClineMessage, QueuedMessage } from "./message.js"
 import type { TodoItem } from "./todo.js"
+import type { TaskReviewMode } from "./task-review.js"
 import type { OrganizationAllowList } from "./organization.js"
 import type { SerializedCustomToolDefinition } from "./custom-tool.js"
 import type { GitCommit } from "./git.js"
@@ -350,6 +351,8 @@ export type ExtensionState = Pick<
 	apiModelId?: string
 	mcpServers?: McpServer[]
 	debug?: boolean
+	/** The `kit-pilot.taskReview.mode` setting: when KitPilot offers a review of a completed task. */
+	taskReviewMode?: TaskReviewMode
 
 	/**
 	 * Monotonically increasing sequence number for clineMessages state pushes.
@@ -387,6 +390,7 @@ export type EditQueuedMessagePayload = Pick<QueuedMessage, "id" | "text" | "imag
 export interface WebviewMessage {
 	type:
 		| "updateTodoList"
+		| "taskReview"
 		| "deleteMultipleTasksWithIds"
 		| "currentApiConfigName"
 		| "saveApiConfiguration"
@@ -543,6 +547,8 @@ export interface WebviewMessage {
 	context?: string
 	dataUri?: string
 	askResponse?: ClineAskResponse
+	/** For `taskReview`: what the user did on the review card. */
+	reviewAction?: "start" | "approve" | "requestChanges" | "reject" | "openChanges" | "copy" | "retry"
 	apiConfiguration?: ProviderSettings
 	images?: string[]
 	bool?: boolean

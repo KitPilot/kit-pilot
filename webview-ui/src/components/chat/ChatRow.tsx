@@ -75,6 +75,7 @@ import {
 import { cn } from "@/lib/utils"
 import { PathTooltip } from "../ui/PathTooltip"
 import { OpenMarkdownPreviewButton } from "./OpenMarkdownPreviewButton"
+import { TaskReviewButton, TaskReviewCard } from "./TaskReview"
 
 // Helper function to get previous todos before a specific message
 function getPreviousTodos(messages: ClineMessage[], currentMessageTs: number): any[] {
@@ -1362,8 +1363,11 @@ export const ChatRowContent = ({
 							<div className="border-l border-green-600/30 ml-2 pl-4 pb-1">
 								<Markdown markdown={message.text} />
 							</div>
+							<TaskReviewButton sayTs={message.ts} />
 						</div>
 					)
+				case "task_review":
+					return <TaskReviewCard message={message} />
 				case "shell_integration_warning":
 					return <CommandExecutionError />
 				case "checkpoint_saved":
