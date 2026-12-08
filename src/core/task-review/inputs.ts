@@ -118,14 +118,19 @@ export function getActions(history: HistoryMessage[]): ReviewAction[] {
 	return actions.length > MAX_ACTIONS ? actions.slice(-MAX_ACTIONS) : actions
 }
 
+/** Characters kept free for the note about the diffs that are left out. */
+const DIFF_NOTE_RESERVE = 400
+
 /**
- * Formats the changes as unified diffs. A file diff that does not fit in the
- * limit is shortened, and the reviewer can read the file.
+ * Formats the changes as unified diffs. The text, with its note, is never
+ * longer than `limit`. When the limit is reached, the last diff is shortened
+ * and one note names the files that are left out, so the reviewer can read them.
  */
 export function formatDiff(changes: DiffChange[], limit = MAX_DIFF_CHARS): { text: string; truncated: boolean } {
+	const budget = Math.max(0, limit - DIFF_NOTE_RESERVE)
 	let text = ""
-	let truncated = false
-	for (const change of changes) {
+	for (let i = 0; i < changes.length; i++) {
+		const change = changes[i]
 		const header = change.exists ? change.relative : `${change.relative} (deleted)`
 		const patch = createTwoFilesPatch(
 			`a/${change.relative}`,
@@ -138,20 +143,25 @@ export function formatDiff(changes: DiffChange[], limit = MAX_DIFF_CHARS): { tex
 				context: 3,
 			},
 		)
-		const remaining = limit - text.length
-		if (remaining <= 0) {
-			truncated = true
-			text += `\n[Diff of ${change.relative} left out because of the size limit. Read the file.]\n`
+		if (text.length + patch.length <= budget) {
+			text += patch
 			continue
 		}
-		if (patch.length > remaining) {
-			truncated = true
-			text += `${patch.slice(0, remaining)}\n[Diff of ${change.relative} shortened because of the size limit. Read the file.]\n`
-			continue
-		}
-		text += patch
+
+		const shortened = patch.slice(0, Math.max(0, budget - text.length))
+		text += shortened
+		const omitted = changes.slice(shortened ? i + 1 : i).map((rest) => rest.relative)
+		const parts: string[] = []
+		if (shortened) parts.push(`The diff of ${change.relative} is shortened because of the size limit.`)
+		if (omitted.length > 0) parts.push(`${omitted.length} more changed files are left out: ${omitted.join(", ")}`)
+		parts.push("Read the files.")
+		let note = `\n[${parts.join(" ")}]\n`
+		const room = limit - text.length
+		if (note.length > room) note = `${note.slice(0, Math.max(0, room - 5))}...]\n`
+		text += note
+		return { text, truncated: true }
 	}
-	return { text, truncated }
+	return { text, truncated: false }
 }
 
 /** Formats the actions as a numbered list for the reviewer. */

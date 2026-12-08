@@ -353,6 +353,8 @@ export type ExtensionState = Pick<
 	debug?: boolean
 	/** The `kit-pilot.taskReview.mode` setting: when KitPilot offers a review of a completed task. */
 	taskReviewMode?: TaskReviewMode
+	/** The `kit-pilot.taskReview.model` setting: `otherFamily` or a model family. */
+	taskReviewModel?: string
 
 	/**
 	 * Monotonically increasing sequence number for clineMessages state pushes.

@@ -83,6 +83,22 @@ first model. This design adds a similar review to KitPilot.
   available, or the provider is not Copilot, it uses the working model and
   tells the user so on the card.
 
+### Reviewer menu
+
+With Copilot, an arrow next to **Review** opens a list of the models that can
+review. The list shows:
+
+- **Automatic** at the top, with the model that KitPilot selects.
+- Each model with its context size. The automatic choice has the mark
+  "recommended".
+- A warning on a model of the same family as the task model, because it can
+  miss the same errors.
+
+A model from the list starts the review. KitPilot also saves it in
+`kit-pilot.taskReview.model`, so it becomes the default reviewer. The button
+shows the name of the default reviewer. **Automatic** sets the setting back to
+`otherFamily`. Other providers have no menu, because the task model reviews.
+
 ## Architecture
 
 ### The reviewer runs outside the task loop

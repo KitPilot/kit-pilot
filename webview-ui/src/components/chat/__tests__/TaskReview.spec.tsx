@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react"
+import { render, screen, fireEvent, act } from "@testing-library/react"
 
 import type { ClineMessage } from "@kit-pilot/types"
 
@@ -14,12 +14,44 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@src/components/ui", () => ({
-	Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+	Button: ({ children, onClick, ...rest }: any) => (
+		<button onClick={onClick} data-testid={rest["data-testid"]}>
+			{children}
+		</button>
+	),
 	StandardTooltip: ({ children }: any) => <>{children}</>,
+	Popover: ({ children }: any) => <div>{children}</div>,
+	PopoverTrigger: ({ children }: any) => <>{children}</>,
+	PopoverContent: ({ children }: any) => <div data-testid="reviewer-menu">{children}</div>,
 }))
 
-const mockState: { clineMessages: ClineMessage[]; taskReviewMode?: string; currentTaskItem?: any } = {
+vi.mock("@src/components/ui/hooks/useKitPilotPortal", () => ({ useKitPilotPortal: () => undefined }))
+vi.mock("@/i18n/TranslationContext", () => ({ useAppTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock("@/utils/format", () => ({ formatLargeNumber: (value: number) => `${value / 1000}k` }))
+
+const mockState: {
+	clineMessages: ClineMessage[]
+	taskReviewMode?: string
+	taskReviewModel?: string
+	currentTaskItem?: any
+	apiConfiguration?: any
+} = {
 	clineMessages: [],
+}
+
+const copilotModels = [
+	{ vendor: "copilot", family: "claude-opus-5.5", maxInputTokens: 200_000 },
+	{ vendor: "copilot", family: "claude-sonnet-5", maxInputTokens: 200_000 },
+	{ vendor: "copilot", family: "gpt-6-astra", maxInputTokens: 400_000 },
+	{ vendor: "copilot", family: "copilot-auto", maxInputTokens: 100_000 },
+]
+
+function sendModels() {
+	act(() => {
+		window.dispatchEvent(
+			new MessageEvent("message", { data: { type: "vsCodeLmModels", vsCodeLmModels: copilotModels } }),
+		)
+	})
 }
 vi.mock("@src/context/ExtensionStateContext", () => ({
 	useExtensionState: () => mockState,
@@ -67,8 +99,60 @@ describe("TaskReviewButton", () => {
 	beforeEach(() => {
 		mockPostMessage.mockClear()
 		mockState.taskReviewMode = "ask"
+		mockState.taskReviewModel = "otherFamily"
 		mockState.currentTaskItem = undefined
+		mockState.apiConfiguration = undefined
 		mockState.clineMessages = [summary, ask]
+	})
+
+	describe("with Copilot", () => {
+		beforeEach(() => {
+			mockState.apiConfiguration = {
+				apiProvider: "vscode-lm",
+				vsCodeLmModelSelector: { vendor: "copilot", family: "claude-opus-5.5" },
+			}
+		})
+
+		it("names the recommended reviewer and lists the models without the auto model", () => {
+			render(<TaskReviewButton sayTs={1} />)
+			sendModels()
+			expect(screen.getByText("· gpt-6-astra")).toBeInTheDocument()
+			const menu = screen.getByTestId("reviewer-menu")
+			expect(menu).toHaveTextContent("claude-sonnet-5")
+			expect(menu).toHaveTextContent("chat:taskReview.picker.recommended")
+			expect(menu).not.toHaveTextContent("copilot-auto")
+			// Two Claude models are of the same family as the task model.
+			expect(menu.querySelectorAll(".codicon-warning")).toHaveLength(2)
+		})
+
+		it("starts the review with the model from the menu", () => {
+			render(<TaskReviewButton sayTs={1} />)
+			sendModels()
+			fireEvent.click(screen.getByText("claude-sonnet-5"))
+			expect(mockPostMessage).toHaveBeenCalledWith({
+				type: "taskReview",
+				reviewAction: "start",
+				messageTs: 2,
+				text: "claude-sonnet-5",
+			})
+			fireEvent.click(screen.getByText("chat:taskReview.picker.automatic"))
+			expect(mockPostMessage).toHaveBeenLastCalledWith(expect.objectContaining({ text: "otherFamily" }))
+		})
+
+		it("shows the saved reviewer on the button", () => {
+			mockState.taskReviewModel = "claude-sonnet-5"
+			render(<TaskReviewButton sayTs={1} />)
+			sendModels()
+			expect(screen.getByText("· claude-sonnet-5")).toBeInTheDocument()
+		})
+	})
+
+	it("shows no reviewer menu for a provider that is not Copilot", () => {
+		mockState.apiConfiguration = { apiProvider: "anthropic" }
+		render(<TaskReviewButton sayTs={1} />)
+		sendModels()
+		expect(screen.queryByTestId("task-review-picker")).toBeNull()
+		expect(screen.getByText("chat:taskReview.button.review")).toBeInTheDocument()
 	})
 
 	it("starts a review of the pending completion", () => {

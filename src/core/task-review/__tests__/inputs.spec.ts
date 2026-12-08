@@ -82,17 +82,34 @@ describe("task review inputs", () => {
 		expect(text).toContain("b.ts (deleted)")
 	})
 
-	it("shortens the diff at the limit and tells the reviewer to read the file", () => {
+	it("shortens the diff at the limit and names the files that are left out", () => {
 		const big = "x\n".repeat(1000)
 		const { text, truncated } = formatDiff(
 			[
 				{ relative: "big.ts", before: "", after: big, exists: true },
 				{ relative: "next.ts", before: "", after: "y\n", exists: true },
 			],
-			500,
+			1000,
 		)
 		expect(truncated).toBe(true)
-		expect(text).toContain("Diff of big.ts shortened")
-		expect(text).toContain("Diff of next.ts left out")
+		expect(text.length).toBeLessThanOrEqual(1000)
+		expect(text).toContain("The diff of big.ts is shortened")
+		expect(text).toContain("1 more changed files are left out: next.ts")
+	})
+
+	it("stays within the limit with many changed files", () => {
+		const changes = Array.from({ length: 500 }, (_, i) => ({
+			relative: `src/folder/with/a/long/name/file-${i}.ts`,
+			before: "a\n",
+			after: "b\n".repeat(50),
+			exists: true,
+		}))
+		for (const limit of [60_000, 5_000, 300]) {
+			const { text, truncated } = formatDiff(changes, limit)
+			expect(truncated).toBe(true)
+			expect(text.length).toBeLessThanOrEqual(limit)
+			// Only one note, not one for each file.
+			expect(text.match(/Read the files/g)?.length ?? 0).toBeLessThanOrEqual(1)
+		}
 	})
 })

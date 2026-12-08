@@ -109,6 +109,8 @@ function ensureThinkingEffortWatcher(provider: ClineProvider): void {
 }
 
 import { setPendingTodoList } from "../tools/UpdateTodoListTool"
+import { setTaskReviewModelSetting } from "../task-review/settings"
+import { OTHER_FAMILY } from "../task-review/selectReviewer"
 import {
 	handleListWorktrees,
 	handleCreateWorktree,
@@ -684,10 +686,15 @@ export const webviewMessageHandler = async (provider: ClineProvider, message: We
 			const review = provider.taskReview
 			try {
 				switch (message.reviewAction) {
-					case "start":
+					case "start": {
+						// A reviewer chosen from the menu of the Review button also
+						// becomes the default for later reviews.
+						const reviewer = message.text?.trim()
+						if (reviewer) await setTaskReviewModelSetting(reviewer)
 						// Do not wait: the review card shows the progress.
-						void review.start(task, ts)
+						void review.start(task, ts, reviewer && reviewer !== OTHER_FAMILY ? reviewer : undefined)
 						break
+					}
 					case "retry":
 						void review.retry(task, ts)
 						break
