@@ -3,8 +3,10 @@ import type { ApiStream } from "../../api/transform/stream"
 
 import { REVIEWER_SYSTEM_PROMPT } from "./prompt"
 import {
+	MAX_READ_CHARS,
 	MAX_TOTAL_READ_CHARS,
 	REVIEWER_TOOLS,
+	isInside,
 	parseSubmitReview,
 	resolveInWorkspace,
 	sliceLines,
@@ -25,6 +27,8 @@ export interface ReviewerWorkspace {
 	cwd: string
 	/** False if `.kitpilotignore` blocks the path. */
 	isAllowed(absolutePath: string): boolean
+	/** The path with all symbolic links resolved. Rejects if the path does not exist. */
+	realPath(absolutePath: string): Promise<string>
 	readFile(absolutePath: string): Promise<string>
 	searchFiles(absoluteDir: string, regex: string, filePattern?: string): Promise<string>
 	listFiles(absoluteDir: string, recursive: boolean): Promise<string>
@@ -85,15 +89,34 @@ async function runReadTool(
 	if (!workspace.isAllowed(absolute)) return `Error: .kitpilotignore blocks ${requested}.`
 
 	try {
+		// A symbolic link in the workspace can point outside it. Check the real path too.
+		let real: string
+		try {
+			real = await workspace.realPath(absolute)
+		} catch {
+			return `Error: ${requested} does not exist.`
+		}
+		const realRoot = await workspace.realPath(workspace.cwd)
+		if (!isInside(realRoot, real)) return `Error: ${requested} is not a path inside the workspace.`
+		if (!workspace.isAllowed(real)) return `Error: .kitpilotignore blocks ${requested}.`
+
 		switch (call.name) {
 			case "read_file": {
-				if (budget.readChars >= MAX_TOTAL_READ_CHARS) {
+				const remaining = MAX_TOTAL_READ_CHARS - budget.readChars
+				if (remaining <= 0) {
 					return "Error: the reading budget of this review is used up. Submit the review with what you know."
 				}
 				onProgress(`Reading ${requested}`)
-				const content = await workspace.readFile(absolute)
-				const { text, total, end } = sliceLines(content, Number(call.input.start_line) || 1)
+				const content = await workspace.readFile(real)
+				const { text, total, end } = sliceLines(
+					content,
+					Number(call.input.start_line) || 1,
+					Math.min(MAX_READ_CHARS, remaining),
+				)
 				budget.readChars += text.length
+				if (!text && end < total) {
+					return `Error: line ${end + 1} of ${requested} is longer than the remaining reading limit.`
+				}
 				const more =
 					end < total
 						? `\n[Lines ${end + 1}-${total} not shown. Call read_file with start_line ${end + 1}.]`
@@ -103,7 +126,7 @@ async function runReadTool(
 			case "search_files": {
 				onProgress(`Searching ${requested} for ${String(call.input.regex ?? "")}`)
 				const result = await workspace.searchFiles(
-					absolute,
+					real,
 					String(call.input.regex ?? ""),
 					typeof call.input.file_pattern === "string" ? call.input.file_pattern : undefined,
 				)
@@ -111,7 +134,7 @@ async function runReadTool(
 			}
 			case "list_files": {
 				onProgress(`Listing ${requested}`)
-				const result = await workspace.listFiles(absolute, call.input.recursive === true)
+				const result = await workspace.listFiles(real, call.input.recursive === true)
 				return result || "No files."
 			}
 			default:

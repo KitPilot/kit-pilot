@@ -369,6 +369,7 @@ export class TaskReviewService implements vscode.Disposable {
 		return {
 			cwd,
 			isAllowed: (absolute) => (ignore ? ignore.validateAccess(absolute) : true),
+			realPath: (absolute) => fs.realpath(absolute),
 			readFile: async (absolute) => {
 				const { extractTextFromFile } = await import("../../integrations/misc/extract-text")
 				return extractTextFromFile(absolute)

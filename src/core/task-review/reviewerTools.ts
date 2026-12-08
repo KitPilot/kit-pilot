@@ -161,23 +161,32 @@ export function parseSubmitReview(args: unknown): { review: TaskReview } | { err
 export function resolveInWorkspace(cwd: string, requested: string): string | undefined {
 	if (typeof requested !== "string" || !requested.trim()) return undefined
 	const absolute = path.resolve(cwd, requested)
-	const relative = path.relative(cwd, absolute)
-	if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined
-	return absolute
+	return isInside(cwd, absolute) ? absolute : undefined
 }
 
-/** Numbers the lines of a file and returns at most `MAX_READ_LINES` lines from `startLine`. */
-export function sliceLines(content: string, startLine = 1): { text: string; total: number; end: number } {
+/** True if `target` is `root` or a path under it. */
+export function isInside(root: string, target: string): boolean {
+	const relative = path.relative(root, target)
+	return !relative.startsWith("..") && !path.isAbsolute(relative)
+}
+
+/**
+ * Numbers the lines of a file and returns at most `MAX_READ_LINES` lines from
+ * `startLine`, and at most `maxChars` characters of numbered lines.
+ */
+export function sliceLines(
+	content: string,
+	startLine = 1,
+	maxChars = MAX_READ_CHARS,
+): { text: string; total: number; end: number } {
 	const lines = content.split(/\r?\n/)
 	const start = Math.max(1, Math.floor(startLine))
 	const end = Math.min(lines.length, start + MAX_READ_LINES - 1)
 	let text = ""
 	for (let n = start; n <= end; n++) {
 		const next = `${n} | ${lines[n - 1]}\n`
-		if (text.length + next.length > MAX_READ_CHARS) {
-			text += `[Stopped at line ${n - 1} because of the size limit.]\n`
-			return { text, total: lines.length, end: n - 1 }
-		}
+		// The caller tells the reader which lines are not shown.
+		if (text.length + next.length > maxChars) return { text, total: lines.length, end: n - 1 }
 		text += next
 	}
 	return { text, total: lines.length, end }

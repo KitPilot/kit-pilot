@@ -1,6 +1,9 @@
+import * as fs from "fs/promises"
+import * as os from "os"
 import * as path from "path"
 
 import { runReviewer, type ReviewerHandler, type ReviewerWorkspace } from "../runReviewer"
+import { MAX_READ_CHARS, MAX_TOTAL_READ_CHARS } from "../reviewerTools"
 import { MAX_REVIEW_REQUESTS } from "../types"
 
 type Chunk = { type: string; [key: string]: unknown }
@@ -44,6 +47,7 @@ function fakeWorkspace(overrides: Partial<ReviewerWorkspace> = {}): ReviewerWork
 		reads,
 		cwd,
 		isAllowed: (absolute) => !absolute.endsWith(".env"),
+		realPath: async (absolute) => absolute,
 		readFile: async (absolute) => {
 			reads.push(absolute)
 			return "line one\nline two"
@@ -98,6 +102,78 @@ describe("runReviewer", () => {
 		const results = handler.requests[1].at(-1).content
 		expect(results[0].content).toContain("not a path inside the workspace")
 		expect(results[1].content).toContain(".kitpilotignore blocks")
+	})
+
+	it("refuses a symbolic link in the workspace that points outside it", async () => {
+		const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "review-link-")))
+		const workspaceDir = path.join(root, "workspace")
+		const outsideDir = path.join(root, "outside")
+		await fs.mkdir(workspaceDir)
+		await fs.mkdir(outsideDir)
+		await fs.writeFile(path.join(outsideDir, "secret.txt"), "secret")
+		await fs.writeFile(path.join(workspaceDir, "inside.txt"), "inside")
+		await fs.symlink(outsideDir, path.join(workspaceDir, "link"), "dir")
+
+		try {
+			const handler = fakeHandler([
+				[
+					call("c1", "read_file", { path: "link/secret.txt" }),
+					call("c2", "list_files", { path: "link" }),
+					call("c3", "read_file", { path: "inside.txt" }),
+				],
+				[call("c4", "submit_review", validReview)],
+			])
+			const reads: string[] = []
+			const workspace: ReviewerWorkspace = {
+				cwd: workspaceDir,
+				isAllowed: () => true,
+				realPath: (absolute) => fs.realpath(absolute),
+				readFile: async (absolute) => {
+					reads.push(absolute)
+					return fs.readFile(absolute, "utf8")
+				},
+				searchFiles: async () => "",
+				listFiles: async () => "secret.txt",
+			}
+			await runReviewer(baseOptions(handler, workspace))
+
+			const results = handler.requests[1].at(-1).content
+			expect(results[0].content).toContain("not a path inside the workspace")
+			expect(results[1].content).toContain("not a path inside the workspace")
+			expect(results[2].content).toContain("1 | inside")
+			expect(reads).toEqual([path.join(workspaceDir, "inside.txt")])
+		} finally {
+			await fs.rm(root, { recursive: true, force: true })
+		}
+	})
+
+	it("keeps the total of all reads within the limit", async () => {
+		// Each line is about 1,000 characters, so each read fills MAX_READ_CHARS.
+		const line = "x".repeat(990)
+		const content = Array.from({ length: 2000 }, () => line).join("\n")
+		const reads = Math.ceil(MAX_TOTAL_READ_CHARS / MAX_READ_CHARS) + 2
+		const turns = Array.from({ length: reads }, (_, i) => [call(`r${i}`, "read_file", { path: "big.txt" })])
+		turns.push([call("s", "submit_review", validReview)])
+		const handler = fakeHandler(turns)
+		await runReviewer({
+			...baseOptions(handler, fakeWorkspace({ readFile: async () => content })),
+			maxRequests: reads + 1,
+		})
+
+		const results = handler.requests.slice(1).map((messages) => messages.at(-1).content[0].content as string)
+		const returned = results
+			.filter((text) => !text.startsWith("Error"))
+			.reduce(
+				(sum, text) =>
+					sum +
+					text
+						.split("\n")
+						.filter((row) => /^\d+ \| /.test(row))
+						.join("\n").length,
+				0,
+			)
+		expect(returned).toBeLessThanOrEqual(MAX_TOTAL_READ_CHARS)
+		expect(results.at(-1)).toMatch(/reading budget of this review is used up|remaining reading limit/)
 	})
 
 	it("refuses tools that the reviewer does not have", async () => {
