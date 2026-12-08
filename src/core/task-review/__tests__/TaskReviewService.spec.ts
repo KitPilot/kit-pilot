@@ -84,7 +84,8 @@ vi.mock("../../../integrations/editor/DiffViewProvider", () => ({ DIFF_VIEW_URI_
 vi.mock("../../../integrations/misc/extract-text", () => ({ extractTextFromFile: async () => "" }))
 vi.mock("../../../services/ripgrep", () => ({ regexSearchFiles: async () => "" }))
 vi.mock("../../../services/glob/list-files", () => ({ listFiles: async () => [[], false] }))
-vi.mock("../../../api/providers/vscode-lm", () => ({ getVsCodeLmModels: async () => [] }))
+const lmMock = vi.hoisted(() => ({ models: [] as any[] }))
+vi.mock("../../../api/providers/vscode-lm", () => ({ getVsCodeLmModels: async () => lmMock.models }))
 
 const checkpointMock = vi.hoisted(() => ({ service: undefined as any }))
 vi.mock("../../checkpoints", () => ({ getCheckpointService: async () => checkpointMock.service }))
@@ -319,6 +320,30 @@ describe("TaskReviewService", () => {
 		// The file does not exist, so the finding gets no link and no thread.
 		expect(reviewOf(task)[0].review!.findings[0].linkable).toBe(false)
 		expect(vscodeMock.threads).toHaveLength(0)
+	})
+
+	it("uses the reviewer that the user selected for this review", async () => {
+		lmMock.models = [
+			{ vendor: "copilot", family: "claude-opus-5.5", id: "claude-opus-5.5", name: "Claude Opus 5.5" },
+			{ vendor: "copilot", family: "claude-sonnet-5", id: "claude-sonnet-5", name: "Claude Sonnet 5" },
+			{ vendor: "copilot", family: "gpt-6-astra", id: "gpt-6-astra", name: "GPT-6 Astra" },
+		]
+		handlerMock.turns = [submit("approve")]
+		const service = createService()
+
+		const automatic = createTask()
+		automatic.apiConfiguration = {
+			apiProvider: "vscode-lm",
+			vsCodeLmModelSelector: { vendor: "copilot", family: "claude-opus-5.5" },
+		} as any
+		await service.start(automatic as any, 2)
+		expect(reviewOf(automatic)[0].reviewer).toMatchObject({ family: "gpt-6-astra", sameAsWorking: false })
+
+		const chosen = createTask()
+		chosen.apiConfiguration = automatic.apiConfiguration
+		await service.start(chosen as any, 2, "claude-sonnet-5")
+		expect(reviewOf(chosen)[0].reviewer).toMatchObject({ family: "claude-sonnet-5", sameAsWorking: false })
+		lmMock.models = []
 	})
 
 	it("counts only completed reviews and finds the diff start", () => {

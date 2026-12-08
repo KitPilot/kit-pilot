@@ -139,7 +139,11 @@ export class TaskReviewService implements vscode.Disposable {
 		}, 1_000)
 	}
 
-	async start(task: Task, askTs: number): Promise<void> {
+	/**
+	 * @param reviewerFamily A model family for this review. Without it, the
+	 * `kit-pilot.taskReview.model` setting applies.
+	 */
+	async start(task: Task, askTs: number, reviewerFamily?: string): Promise<void> {
 		if (!this.canStart(task, askTs)) return
 
 		const existing = reviewMessages(task).find(({ record }) => record.askTs === askTs)
@@ -165,7 +169,7 @@ export class TaskReviewService implements vscode.Disposable {
 			} else {
 				message = await task.addReviewMessage(JSON.stringify(record))
 			}
-			await this.run(task, message, record, state)
+			await this.run(task, message, record, state, reviewerFamily)
 		} catch (error) {
 			this.host.log(
 				`[TaskReviewService] review failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -180,6 +184,7 @@ export class TaskReviewService implements vscode.Disposable {
 		message: ClineMessage,
 		record: TaskReviewRecord,
 		state: { cancelled: boolean },
+		reviewerFamily?: string,
 	): Promise<void> {
 		const save = async () => {
 			message.text = JSON.stringify(record)
@@ -197,7 +202,7 @@ export class TaskReviewService implements vscode.Disposable {
 		}
 
 		try {
-			const reviewer = await this.createReviewer(task)
+			const reviewer = await this.createReviewer(task, reviewerFamily)
 			record.reviewer = reviewer.info
 
 			const priorRecords = reviewMessages(task)
@@ -261,7 +266,10 @@ export class TaskReviewService implements vscode.Disposable {
 		}
 	}
 
-	private async createReviewer(task: Task): Promise<{
+	private async createReviewer(
+		task: Task,
+		reviewerFamily?: string,
+	): Promise<{
 		handler: ApiHandler
 		settings: ProviderSettings
 		info: NonNullable<TaskReviewRecord["reviewer"]>
@@ -291,7 +299,7 @@ export class TaskReviewService implements vscode.Disposable {
 			name: model.name,
 			maxInputTokens: model.maxInputTokens,
 		}))
-		const selected = selectReviewer(workingModel, candidates, getTaskReviewModelSetting())
+		const selected = selectReviewer(workingModel, candidates, reviewerFamily || getTaskReviewModelSetting())
 		const chosen =
 			models.find(
 				(model) => model.vendor === selected.vendor && model.family === selected.family && model.id !== "auto",

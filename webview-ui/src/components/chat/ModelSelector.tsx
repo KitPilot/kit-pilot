@@ -12,14 +12,14 @@ import { useAppTranslation } from "@/i18n/TranslationContext"
 import { vscode } from "@/utils/vscode"
 import { formatLargeNumber } from "@/utils/format"
 
-type ChatModel = NonNullable<ExtensionMessage["vsCodeLmModels"]>[number]
+export type ChatModel = NonNullable<ExtensionMessage["vsCodeLmModels"]>[number]
 
-function getContextLength(model?: ChatModel): number | undefined {
+export function getContextLength(model?: ChatModel): number | undefined {
 	const limit = model?.maxInputTokens
 	return typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : undefined
 }
 
-function ModelContextLength({ value }: { value?: number }) {
+export function ModelContextLength({ value }: { value?: number }) {
 	const { t } = useAppTranslation()
 	if (value === undefined) return null
 	const label = t("chat:modelContextLimit", { count: value.toLocaleString() })

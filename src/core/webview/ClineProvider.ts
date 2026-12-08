@@ -89,7 +89,7 @@ import { extractUserRedirects, augmentSummaryWithRedirects } from "./subtaskRedi
 import { getNonce } from "./getNonce"
 import { getUri } from "./getUri"
 import { TaskReviewService } from "../task-review/TaskReviewService"
-import { getTaskReviewMode } from "../task-review/settings"
+import { getTaskReviewMode, getTaskReviewModelSetting } from "../task-review/settings"
 import { validateAndFixToolResultIds } from "../task/validateToolResultIds"
 
 /**
@@ -2432,6 +2432,7 @@ export class ClineProvider
 			maxGitStatusFiles: maxGitStatusFiles ?? 0,
 			debug: vscode.workspace.getConfiguration(Package.name).get<boolean>("debug", false),
 			taskReviewMode: getTaskReviewMode(),
+			taskReviewModel: getTaskReviewModelSetting(),
 		}
 	}
 

@@ -570,6 +570,14 @@
 		},
 		"restored": "KitPilot restored the files to the start of the task.",
 		"notRestored": "The files did not change.",
-		"stale": "The task continued after this review. The actions are not available."
+		"stale": "The task continued after this review. The actions are not available.",
+		"picker": {
+			"tooltip": "Select the reviewer model",
+			"title": "Reviewer",
+			"automatic": "Automatic: a different family",
+			"recommended": "recommended",
+			"sameFamily": "This model is of the same family as the task model. It can miss the same errors.",
+			"note": "The model that you select starts the review and becomes the default reviewer."
+		}
 	}
 }

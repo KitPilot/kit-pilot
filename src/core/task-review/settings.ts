@@ -15,6 +15,14 @@ export function getTaskReviewMode(): TaskReviewMode {
 
 /** The `kit-pilot.taskReview.model` setting: `otherFamily` or a model family. */
 export function getTaskReviewModelSetting(): string {
-	const value = vscode.workspace.getConfiguration(Package.name).get<string>("taskReview.model", OTHER_FAMILY)
-	return value?.trim() || OTHER_FAMILY
+	const value = vscode.workspace.getConfiguration(Package.name).get<unknown>("taskReview.model", OTHER_FAMILY)
+	// settings.json can hold a value of any type.
+	return (typeof value === "string" && value.trim()) || OTHER_FAMILY
+}
+
+/** Saves the reviewer choice from the review button as the default for later reviews. */
+export async function setTaskReviewModelSetting(value: string): Promise<void> {
+	await vscode.workspace
+		.getConfiguration(Package.name)
+		.update("taskReview.model", value || OTHER_FAMILY, vscode.ConfigurationTarget.Global)
 }

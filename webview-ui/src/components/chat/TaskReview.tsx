@@ -1,16 +1,32 @@
-import { memo } from "react"
+import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useEvent } from "react-use"
 
 import {
 	type ClineMessage,
+	type ExtensionMessage,
 	type TaskReviewClaimStatus,
 	type TaskReviewRecord,
 	MAX_COMPLETED_REVIEWS,
+	OTHER_FAMILY,
+	selectReviewer,
 } from "@kit-pilot/types"
 
+import { cn } from "@src/lib/utils"
 import { vscode } from "@src/utils/vscode"
-import { Button, StandardTooltip } from "@src/components/ui"
+import { Button, Popover, PopoverContent, PopoverTrigger, StandardTooltip } from "@src/components/ui"
+import { useKitPilotPortal } from "@src/components/ui/hooks/useKitPilotPortal"
 import { useExtensionState } from "@src/context/ExtensionStateContext"
+
+import { type ChatModel, ModelContextLength, getContextLength } from "./ModelSelector"
+
+/** "claude", "gpt" or "other". A reviewer of the same group shares the blind spots of the task model. */
+function familyGroup(family: string): string {
+	const lower = family.toLowerCase()
+	if (lower.startsWith("claude")) return "claude"
+	if (lower.startsWith("gpt") || /^o\d/.test(lower)) return "gpt"
+	return lower.split("-")[0]
+}
 
 /**
  * The task review in the chat: the Review button under a completed task, and
@@ -60,9 +76,50 @@ export function isCompletionPending(messages: ClineMessage[], askTs: number): bo
 }
 
 /** The Review button under the completion summary with this `ts`. */
+/** The models that can review: the same vendor as the task model, and not the "auto" model. */
+function reviewCandidates(models: ChatModel[], vendor?: string): ChatModel[] {
+	return models.filter((model) => model.family && model.vendor === vendor && !/auto$/i.test(model.family))
+}
+
+/**
+ * The Review button under the completion summary with this `ts`. The arrow next
+ * to it opens a list of reviewer models. A model from the list starts the
+ * review and becomes the default reviewer.
+ */
 export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 	const { t } = useTranslation()
-	const { clineMessages, taskReviewMode, currentTaskItem } = useExtensionState()
+	const { clineMessages, taskReviewMode, taskReviewModel, currentTaskItem, apiConfiguration } = useExtensionState()
+	const [models, setModels] = useState<ChatModel[]>([])
+	const [open, setOpen] = useState(false)
+	const portalContainer = useKitPilotPortal("kitpilot-portal")
+
+	const isCopilot = apiConfiguration?.apiProvider === "vscode-lm"
+	const working = apiConfiguration?.vsCodeLmModelSelector
+
+	useEffect(() => {
+		if (isCopilot) vscode.postMessage({ type: "requestVsCodeLmModels" })
+	}, [isCopilot])
+
+	const onMessage = useCallback((event: MessageEvent) => {
+		const message: ExtensionMessage = event.data
+		if (message.type === "vsCodeLmModels") setModels(message.vsCodeLmModels ?? [])
+	}, [])
+	useEvent("message", onMessage)
+
+	const candidates = useMemo(() => reviewCandidates(models, working?.vendor), [models, working?.vendor])
+	const recommended = useMemo(() => {
+		if (!working?.family || candidates.length === 0) return undefined
+		const toCandidate = (model: ChatModel) => ({
+			vendor: model.vendor ?? "",
+			family: model.family ?? "",
+			maxInputTokens: model.maxInputTokens,
+		})
+		return selectReviewer(
+			{ vendor: working.vendor ?? "", family: working.family },
+			candidates.map(toCandidate),
+			OTHER_FAMILY,
+		)
+	}, [candidates, working?.vendor, working?.family])
 
 	if (!taskReviewMode || taskReviewMode === "off" || currentTaskItem?.parentTaskId) return null
 	const ask = findCompletionAsk(clineMessages, sayTs)
@@ -74,14 +131,101 @@ export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 	if (records.filter((record) => record.status === "done").length >= MAX_COMPLETED_REVIEWS) return null
 
 	const again = records.some((record) => record.decision === "changes_requested")
+	const chosen =
+		taskReviewModel && taskReviewModel !== OTHER_FAMILY
+			? candidates.find((model) => model.family?.toLowerCase() === taskReviewModel.toLowerCase())?.family
+			: undefined
+	const reviewerName = chosen ?? recommended?.family
+	const isSameFamily = (family?: string) =>
+		!!family && !!working?.family && familyGroup(family) === familyGroup(working.family)
+
+	const start = (reviewer?: string) => {
+		setOpen(false)
+		vscode.postMessage({ type: "taskReview", reviewAction: "start", messageTs: ask.ts, text: reviewer })
+	}
+
 	return (
-		<div className="flex items-center gap-2 mt-2 ml-6">
+		<div className="flex items-center mt-2 ml-6">
 			<StandardTooltip content={t("chat:taskReview.button.tooltip")}>
-				<Button variant="secondary" size="sm" onClick={() => send("start", ask.ts)}>
+				<Button
+					variant="secondary"
+					size="sm"
+					className={candidates.length > 0 ? "rounded-r-none" : undefined}
+					onClick={() => start()}>
 					<span className="codicon codicon-checklist mr-1" />
 					{again ? t("chat:taskReview.button.again") : t("chat:taskReview.button.review")}
+					{reviewerName && <span className="ml-1 opacity-70">· {reviewerName}</span>}
 				</Button>
 			</StandardTooltip>
+			{candidates.length > 0 && (
+				<Popover open={open} onOpenChange={setOpen}>
+					<StandardTooltip content={t("chat:taskReview.picker.tooltip")}>
+						<PopoverTrigger asChild>
+							<Button
+								variant="secondary"
+								size="sm"
+								className="rounded-l-none border-l border-vscode-editor-background px-1"
+								aria-label={t("chat:taskReview.picker.tooltip")}
+								data-testid="task-review-picker">
+								<span className="codicon codicon-chevron-down" />
+							</Button>
+						</PopoverTrigger>
+					</StandardTooltip>
+					<PopoverContent
+						align="start"
+						sideOffset={4}
+						container={portalContainer}
+						className="p-0 overflow-hidden w-[300px]">
+						<div className="px-3 pt-2 pb-1 text-xs opacity-70">{t("chat:taskReview.picker.title")}</div>
+						<div className="max-h-[300px] overflow-y-auto pb-1">
+							<div
+								onClick={() => start(OTHER_FAMILY)}
+								className={cn(
+									"px-3 py-1 text-sm cursor-pointer flex items-center gap-2 hover:bg-vscode-list-hoverBackground",
+									!chosen &&
+										"bg-vscode-list-activeSelectionBackground text-vscode-list-activeSelectionForeground",
+								)}>
+								<span className="flex-1 min-w-0 truncate">
+									{t("chat:taskReview.picker.automatic")}
+									{recommended && <span className="opacity-70"> ({recommended.family})</span>}
+								</span>
+								{!chosen && <span className="codicon codicon-check text-xs shrink-0" />}
+							</div>
+							<div className="my-1 border-t border-vscode-dropdown-border" />
+							{candidates.map((model) => {
+								const selected = model.family === chosen
+								return (
+									<div
+										key={`${model.vendor}/${model.family}`}
+										onClick={() => start(model.family)}
+										className={cn(
+											"px-3 py-1 text-sm cursor-pointer flex items-center gap-2 hover:bg-vscode-list-hoverBackground",
+											selected &&
+												"bg-vscode-list-activeSelectionBackground text-vscode-list-activeSelectionForeground",
+										)}>
+										<span className="flex-1 min-w-0 truncate">{model.family}</span>
+										{isSameFamily(model.family) && (
+											<StandardTooltip content={t("chat:taskReview.picker.sameFamily")}>
+												<span className="codicon codicon-warning text-xs shrink-0 text-vscode-charts-yellow" />
+											</StandardTooltip>
+										)}
+										{model.family === recommended?.family && (
+											<span className="text-xs shrink-0 opacity-70">
+												{t("chat:taskReview.picker.recommended")}
+											</span>
+										)}
+										<ModelContextLength value={getContextLength(model)} />
+										{selected && <span className="codicon codicon-check text-xs shrink-0" />}
+									</div>
+								)
+							})}
+						</div>
+						<div className="px-3 py-2 text-xs opacity-70 border-t border-vscode-dropdown-border">
+							{t("chat:taskReview.picker.note")}
+						</div>
+					</PopoverContent>
+				</Popover>
+			)}
 		</div>
 	)
 })
