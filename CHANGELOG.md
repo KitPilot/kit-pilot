@@ -1,5 +1,16 @@
 # KitPilot Changelog
 
+## 0.2.18
+
+### Added
+
+- **You can now select the model that reviews a task.** With Copilot, an arrow next to **Review** opens a list of the models that can review. The list shows the context size of each model and marks the recommended model. It also warns you about a model of the same family as the task model. The model that you select starts the review and becomes your default reviewer. The **Review** button shows its name.
+
+### Fixed
+
+- **Reject no longer restores files after the task continued.** Before, if you sent a message while the Reject confirmation showed, and then confirmed, KitPilot restored the files while the model worked on them. Now KitPilot does not change the files, and the review shows as stale.
+- **The review of a large task now stays within its size limit.** Before, a task with many changed files sent more diff text to the reviewer than the limit permits. Now the reviewer gets the diff up to the limit, and a list of the files that are left out.
+
 ## 0.2.17
 
 ### Added
