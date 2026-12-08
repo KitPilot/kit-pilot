@@ -459,7 +459,7 @@ export class TaskReviewService implements vscode.Disposable {
 		}
 
 		if (decision === "reject") {
-			const restored = await this.restoreTaskStart(task)
+			const restored = await this.restoreTaskStart(task, record.askTs)
 			if (restored === undefined) return
 			record.restored = restored
 		}
@@ -481,10 +481,10 @@ export class TaskReviewService implements vscode.Disposable {
 
 	/**
 	 * Asks the user, then restores the files to the start of the task. Returns
-	 * true when restored, false when no checkpoint is available, and undefined
-	 * when the user cancels.
+	 * true when restored, false when no checkpoint is available or the task
+	 * continued, and undefined when the user cancels.
 	 */
-	private async restoreTaskStart(task: Task): Promise<boolean | undefined> {
+	private async restoreTaskStart(task: Task, askTs: number): Promise<boolean | undefined> {
 		const service = task.enableCheckpoints ? await getCheckpointService(task) : undefined
 		if (!service) {
 			const answer = await vscode.window.showWarningMessage(
@@ -523,6 +523,9 @@ export class TaskReviewService implements vscode.Disposable {
 			"Restore files",
 		)
 		if (!answer) return undefined
+		// The task can continue while the confirmation shows. Then the model
+		// works on the files, so do not restore them.
+		if (!task.isAskPending(askTs)) return false
 		await service.restoreCheckpoint(root)
 		return true
 	}

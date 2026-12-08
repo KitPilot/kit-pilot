@@ -309,6 +309,29 @@ describe("TaskReviewService", () => {
 		expect(task.handleWebviewAskResponse).not.toHaveBeenCalled()
 	})
 
+	it("Reject does not restore the files when the task continued during the confirmation", async () => {
+		const restoreCheckpoint = vi.fn()
+		checkpointMock.service = {
+			getDiff: vi.fn(async () => []),
+			getRootCommit: vi.fn(async () => "root"),
+			restoreCheckpoint,
+		}
+		handlerMock.turns = [submit("reject")]
+		const task = createTask({ checkpoints: true })
+		const service = createService()
+		await service.start(task as any, 2)
+
+		// The user sends a message while the dialog is open, then confirms.
+		vscodeMock.window.showWarningMessage.mockImplementationOnce(async () => {
+			task.pendingAskTs = undefined
+			return "Restore files"
+		})
+		await service.decide(task as any, task.clineMessages.at(-1)!.ts, "reject")
+		expect(restoreCheckpoint).not.toHaveBeenCalled()
+		expect(reviewOf(task)[0]).toMatchObject({ stale: true, restored: false })
+		expect(reviewOf(task)[0].decision).toBeUndefined()
+	})
+
 	it("adds comment threads for linkable findings on the workspace file URI", async () => {
 		handlerMock.turns = [
 			submit("changes_requested", [
