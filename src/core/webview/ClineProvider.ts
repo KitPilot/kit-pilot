@@ -88,6 +88,8 @@ import { readTaskMessages } from "../task-persistence/taskMessages"
 import { extractUserRedirects, augmentSummaryWithRedirects } from "./subtaskRedirects"
 import { getNonce } from "./getNonce"
 import { getUri } from "./getUri"
+import { TaskReviewService } from "../task-review/TaskReviewService"
+import { getTaskReviewMode } from "../task-review/settings"
 import { validateAndFixToolResultIds } from "../task/validateToolResultIds"
 
 /**
@@ -164,6 +166,8 @@ export class ClineProvider
 	// interrupt can't race the first through the fragile cancel pipeline.
 	private interrupting = false
 	public readonly taskHistoryStore: TaskHistoryStore
+	/** Runs the reviews of completed tasks by a second model. */
+	public readonly taskReview: TaskReviewService
 	private taskHistoryStoreInitialized = false
 	private globalStateWriteThroughTimer: ReturnType<typeof setTimeout> | null = null
 	private static readonly GLOBAL_STATE_WRITE_THROUGH_DEBOUNCE_MS = 5000 // 5 seconds
@@ -203,6 +207,7 @@ export class ClineProvider
 	) {
 		super()
 		this.currentWorkspacePath = getWorkspacePath()
+		this.taskReview = new TaskReviewService(this)
 
 		ClineProvider.activeInstances.add(this)
 
@@ -298,6 +303,12 @@ export class ClineProvider
 			const onTaskUserMessage = (taskId: string) => this.emit(KitPilotEventName.TaskUserMessage, taskId)
 			const onTaskTokenUsageUpdated = (taskId: string, tokenUsage: TokenUsage, toolUsage: ToolUsage) =>
 				this.emit(KitPilotEventName.TaskTokenUsageUpdated, taskId, tokenUsage, toolUsage)
+			// In `auto` review mode, a completion prompt starts a task review.
+			const onTaskMessage = ({ message }: { message: ClineMessage }) => {
+				if (message.type === "ask" && message.ask === "completion_result" && !message.partial) {
+					this.taskReview.maybeStartAuto(instance, message.ts)
+				}
+			}
 
 			// Attach the listeners.
 			instance.on(KitPilotEventName.TaskStarted, onTaskStarted)
@@ -314,6 +325,7 @@ export class ClineProvider
 			instance.on(KitPilotEventName.TaskSpawned, onTaskSpawned)
 			instance.on(KitPilotEventName.TaskUserMessage, onTaskUserMessage)
 			instance.on(KitPilotEventName.TaskTokenUsageUpdated, onTaskTokenUsageUpdated)
+			instance.on(KitPilotEventName.Message, onTaskMessage)
 
 			// Store the cleanup functions for later removal.
 			this.taskEventListeners.set(instance, [
@@ -331,6 +343,7 @@ export class ClineProvider
 				() => instance.off(KitPilotEventName.TaskUnpaused, onTaskUnpaused),
 				() => instance.off(KitPilotEventName.TaskSpawned, onTaskSpawned),
 				() => instance.off(KitPilotEventName.TaskTokenUsageUpdated, onTaskTokenUsageUpdated),
+				() => instance.off(KitPilotEventName.Message, onTaskMessage),
 			])
 		}
 	}
@@ -393,6 +406,8 @@ export class ClineProvider
 		// all the called tasks.
 		this.clineStack.push(task)
 		task.emit(KitPilotEventName.TaskFocused)
+		// The review comments of a different task do not apply any more.
+		this.taskReview.clearComments(task.taskId)
 
 		// Perform special setup provider specific tasks.
 		await this.performPreparationTasks(task)
@@ -688,6 +703,7 @@ export class ClineProvider
 
 		this._disposed = true
 		this.log("Disposing ClineProvider...")
+		this.taskReview.dispose()
 
 		// Clear all tasks from the stack.
 		while (this.clineStack.length > 0) {
@@ -955,6 +971,9 @@ export class ClineProvider
 			if (e && e.affectsConfiguration("workbench.colorTheme")) {
 				// Sends latest theme name to webview
 				await this.postMessageToWebview({ type: "theme", text: JSON.stringify(await getTheme()) })
+			}
+			if (e && e.affectsConfiguration(`${Package.name}.taskReview`)) {
+				await this.postStateToWebviewWithoutTaskHistory()
 			}
 		})
 		this.webviewDisposables.push(configDisposable)
@@ -2412,6 +2431,7 @@ export class ClineProvider
 			includeCurrentCost: includeCurrentCost ?? true,
 			maxGitStatusFiles: maxGitStatusFiles ?? 0,
 			debug: vscode.workspace.getConfiguration(Package.name).get<boolean>("debug", false),
+			taskReviewMode: getTaskReviewMode(),
 		}
 	}
 

@@ -244,3 +244,34 @@ describe("hasToolUsageChanged", () => {
 		expect(hasToolUsageChanged(current, snapshot)).toBe(true)
 	})
 })
+
+describe("consolidateTokenUsage with a task review", () => {
+	it("adds the review cost and tokens to the totals but not to the context", () => {
+		const messages: ClineMessage[] = [
+			{
+				ts: 1,
+				type: "say",
+				say: "api_req_started",
+				text: JSON.stringify({ tokensIn: 100, tokensOut: 50, cost: 0.5 }),
+			},
+			{
+				ts: 2,
+				type: "say",
+				say: "task_review",
+				text: JSON.stringify({
+					askTs: 1,
+					status: "done",
+					tokensIn: 1000,
+					tokensOut: 200,
+					cost: 0.25,
+					requests: 3,
+				}),
+			},
+		]
+		const result = consolidateTokenUsage(messages)
+		expect(result.totalTokensIn).toBe(1100)
+		expect(result.totalTokensOut).toBe(250)
+		expect(result.totalCost).toBeCloseTo(0.75)
+		expect(result.contextTokens).toBe(150)
+	})
+})

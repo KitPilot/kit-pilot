@@ -677,6 +677,43 @@ export const webviewMessageHandler = async (provider: ClineProvider, message: We
 					?.handleWebviewAskResponse(message.askResponse!, resolved.text, resolved.images)
 			}
 			break
+		case "taskReview": {
+			const task = provider.getCurrentTask()
+			const ts = message.messageTs
+			if (!task || typeof ts !== "number") break
+			const review = provider.taskReview
+			try {
+				switch (message.reviewAction) {
+					case "start":
+						// Do not wait: the review card shows the progress.
+						void review.start(task, ts)
+						break
+					case "retry":
+						void review.retry(task, ts)
+						break
+					case "approve":
+						await review.decide(task, ts, "approve")
+						break
+					case "requestChanges":
+						await review.decide(task, ts, "changes_requested")
+						break
+					case "reject":
+						await review.decide(task, ts, "reject")
+						break
+					case "openChanges":
+						await review.openChanges(task, ts)
+						break
+					case "copy":
+						await review.copyFindings(task, ts)
+						break
+				}
+			} catch (error) {
+				const text = error instanceof Error ? error.message : String(error)
+				provider.log(`[taskReview] ${message.reviewAction} failed: ${text}`)
+				vscode.window.showErrorMessage(`The task review action failed: ${text}`)
+			}
+			break
+		}
 
 		case "updateSettings":
 			if (message.updatedSettings) {

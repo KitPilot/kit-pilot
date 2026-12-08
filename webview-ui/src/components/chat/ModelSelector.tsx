@@ -164,7 +164,6 @@ export const ModelSelector = ({ value, title, onChange, triggerClassName, disabl
 					)}>
 					{ModelIcon && <ModelIcon size="1em" className="shrink-0" aria-hidden="true" focusable="false" />}
 					<span className="truncate">{displayName}</span>
-					<ModelContextLength value={contextLength} />
 				</PopoverTrigger>
 			</StandardTooltip>
 			<PopoverContent

@@ -1,5 +1,16 @@
 # KitPilot Changelog
 
+## 0.2.17
+
+### Added
+
+- **A second model can now review a completed task.** When a task completes, select **Review** under the summary. A model of a different family examines your request, the claims in the summary, the tool calls and the file changes. It can read files but cannot change them. The review card shows a verdict, a check of each claim and the findings. The findings also show as comments on the lines in the editor.
+- **You decide the result of a review.** **Approve** records your decision. **Request changes** sends the problems to the model, and the task continues. **Reject** asks you first, then restores the files to the start of the task. Set `kit-pilot.taskReview.mode` to `auto` to start a review at each completion, or to `off` to hide the button.
+
+### Changed
+
+- **The model button in the chat box now shows only the model name.** Before, it also showed the context size of the selected model. The list of models still shows the context size of each model.
+
 ## 0.2.16
 
 ### Added

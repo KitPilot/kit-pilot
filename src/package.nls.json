@@ -45,5 +45,11 @@
 	"settings.debug.description": "Enable debug mode to show additional buttons for viewing API conversation history and UI messages as prettified JSON in temporary files.",
 	"settings.debugProxy.enabled.description": "**Enable Debug Proxy** — Route all outbound network requests through a proxy for MITM debugging. Only active when running in debug mode (F5).",
 	"settings.debugProxy.serverUrl.description": "Proxy URL (e.g., `http://127.0.0.1:8888`). Only used when **Debug Proxy** is enabled.",
-	"settings.debugProxy.tlsInsecure.description": "Accept self-signed certificates from the proxy. **Required for MITM inspection.** ⚠️ Insecure — only use for local debugging."
+	"settings.debugProxy.tlsInsecure.description": "Accept self-signed certificates from the proxy. **Required for MITM inspection.** ⚠️ Insecure — only use for local debugging.",
+	"settings.taskReview.mode.description": "When KitPilot offers a review of a completed task by a second model. The review does not change files. You decide the result.",
+	"settings.taskReview.mode.off": "Do not show the Review button.",
+	"settings.taskReview.mode.ask": "Show the Review button when a task completes.",
+	"settings.taskReview.mode.auto": "Start the review when a task completes.",
+	"settings.taskReview.model.description": "The model family that reviews a task, for example claude-opus-5.5. Use otherFamily to let KitPilot select a model of a different family than the model that did the task.",
+	"command.resolveReviewThread.title": "Resolve"
 }

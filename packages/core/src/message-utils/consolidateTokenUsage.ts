@@ -67,6 +67,17 @@ export function consolidateTokenUsage(messages: ClineMessage[]): TokenUsage {
 			}
 		} else if (message.type === "say" && message.say === "condense_context") {
 			result.totalCost += message.contextCondense?.cost ?? 0
+		} else if (message.type === "say" && message.say === "task_review" && message.text) {
+			// A task review stores its usage on its own message. It adds to the
+			// totals but not to the context, because the reviewer has its own context.
+			try {
+				const { tokensIn, tokensOut, cost } = JSON.parse(message.text)
+				if (typeof tokensIn === "number") result.totalTokensIn += tokensIn
+				if (typeof tokensOut === "number") result.totalTokensOut += tokensOut
+				if (typeof cost === "number") result.totalCost += cost
+			} catch (error) {
+				console.error("Error parsing JSON:", error)
+			}
 		}
 	})
 

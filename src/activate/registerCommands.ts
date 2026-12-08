@@ -12,6 +12,7 @@ import { handleNewTask } from "./handleTask"
 import { CodeIndexManager } from "../services/code-index/manager"
 import { importSettingsWithFeedback } from "../core/config/importExport"
 import { t } from "../i18n"
+import { getReviewComments } from "../core/task-review/reviewComments"
 
 /**
  * Helper to get the visible ClineProvider instance or log if not found.
@@ -70,6 +71,7 @@ export const registerCommands = (options: RegisterCommandOptions) => {
 
 const getCommandsMap = ({ context, outputChannel, provider }: RegisterCommandOptions): Record<CommandId, any> => ({
 	activationCompleted: () => {},
+	resolveReviewThread: (thread: vscode.CommentThread) => getReviewComments().resolve(thread),
 	plusButtonClicked: async () => {
 		const visibleProvider = getVisibleProviderOrLog(outputChannel)
 

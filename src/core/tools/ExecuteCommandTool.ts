@@ -20,6 +20,7 @@ import { t } from "../../i18n"
 import { getTaskDirectoryPath } from "../../utils/storage"
 import { BackgroundTaskRegistry } from "../../services/background-tasks/BackgroundTaskRegistry"
 import { BaseTool, ToolCallbacks } from "./BaseTool"
+import { getTaskReviewMode } from "../task-review/settings"
 
 class ShellIntegrationError extends Error {}
 
@@ -93,6 +94,12 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 
 			if (!didApprove) {
 				return
+			}
+
+			// A task review diffs from the first checkpoint. Make sure that the
+			// checkpoint exists before a command can change files.
+			if (task.enableCheckpoints && getTaskReviewMode() !== "off") {
+				await task.checkpointServiceReady()
 			}
 
 			const executionId = task.lastMessageTs?.toString() ?? Date.now().toString()

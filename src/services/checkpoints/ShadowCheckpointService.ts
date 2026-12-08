@@ -371,6 +371,15 @@ export abstract class ShadowCheckpointService extends EventEmitter {
 		}
 	}
 
+	/** The first commit of the shadow repository: the workspace when the task started. */
+	public async getRootCommit(): Promise<string> {
+		if (!this.git) {
+			throw new Error("Shadow git repo not initialized")
+		}
+
+		return (await this.git.raw(["rev-list", "--max-parents=0", "HEAD"])).trim()
+	}
+
 	public async getDiff({ from, to }: { from?: string; to?: string }): Promise<CheckpointDiff[]> {
 		if (!this.git) {
 			throw new Error("Shadow git repo not initialized")

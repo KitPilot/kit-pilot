@@ -1116,6 +1116,30 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		}
 	}
 
+	/**
+	 * True while the ask with this `ts` waits for an answer. A task review
+	 * uses it to know if the reviewed completion prompt is still open.
+	 */
+	public isAskPending(ts: number): boolean {
+		return this.lastMessageTs === ts && this.askResponse === undefined && !this.abort
+	}
+
+	/**
+	 * Adds the `task_review` message. The message is non-interactive, so it
+	 * does not supersede the pending completion prompt.
+	 */
+	public async addReviewMessage(text: string): Promise<ClineMessage> {
+		const message: ClineMessage = { ts: Date.now(), type: "say", say: "task_review", text }
+		await this.addToClineMessages(message)
+		return message
+	}
+
+	/** Saves and sends a `task_review` message after a change in place. */
+	public async updateReviewMessage(message: ClineMessage): Promise<void> {
+		await this.saveClineMessages()
+		await this.updateClineMessage(message)
+	}
+
 	private findMessageByTimestamp(ts: number): ClineMessage | undefined {
 		for (let i = this.clineMessages.length - 1; i >= 0; i--) {
 			if (this.clineMessages[i].ts === ts) {
@@ -4377,6 +4401,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	public async checkpointSave(force: boolean = false, suppressMessage: boolean = false) {
 		return checkpointSave(this, force, suppressMessage)
+	}
+
+	/** Waits until the checkpoint service has its first commit. */
+	public async checkpointServiceReady() {
+		return getCheckpointService(this)
 	}
 
 	private buildCleanConversationHistory(
