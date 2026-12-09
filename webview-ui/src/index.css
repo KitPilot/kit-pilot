@@ -730,29 +730,94 @@ input[cmdk-input]:focus {
 
 /* ---------- KitPilot chat input box ---------- */
 
-/* Use a light tint so input text retains the theme's contrast. */
-.kitpilot-chatbox {
-	border-radius: 14px;
-	padding: 6px 6px 4px;
-	color: var(--vscode-input-foreground);
-	background: linear-gradient(
-		135deg,
-		color-mix(in srgb, #5b7cfa 12%, var(--vscode-input-background)) 0%,
-		color-mix(in srgb, #2ea88a 12%, var(--vscode-input-background)) 100%
-	);
-	border: 1px solid
-		var(--vscode-input-border, var(--vscode-dropdown-border, var(--vscode-contrastBorder, transparent)));
+/*
+ * A glass box: a see-through blue-to-green fill, a gradient border, and a
+ * soft glow. The fill lets the panel show through. The tint is light enough
+ * that the input text keeps the contrast of the theme.
+ */
+:root {
+	--kitpilot-glow-blue: #4f7cff;
+	--kitpilot-glow-teal: #2ec5d3;
+	--kitpilot-glow-green: #3ddc97;
+	/* The fill colors are deeper than the border colors, so the text on them keeps its contrast. */
+	--kitpilot-fill-blue: #1f3fd1;
+	--kitpilot-fill-teal: #11788c;
+	--kitpilot-fill-green: #1d8a4e;
+	--kitpilot-chatbox-tint: 46%;
+	--kitpilot-chatbox-base: 45%;
+	--kitpilot-chatbox-glow: 42%;
+	--kitpilot-ui-font:
+		-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui,
+		sans-serif;
 }
 
-/* Give each control the matching input foreground and background. */
+/* A light theme has a light panel, so the tint and the glow are weaker. */
+body.vscode-light {
+	--kitpilot-fill-blue: var(--kitpilot-glow-blue);
+	--kitpilot-fill-teal: var(--kitpilot-glow-teal);
+	--kitpilot-fill-green: var(--kitpilot-glow-green);
+	--kitpilot-chatbox-tint: 12%;
+	--kitpilot-chatbox-base: 85%;
+	--kitpilot-chatbox-glow: 22%;
+}
+
+.kitpilot-chatbox {
+	border-radius: 16px;
+	padding: 6px 6px 4px;
+	color: var(--vscode-input-foreground);
+	border: 1px solid transparent;
+	background:
+		linear-gradient(
+				110deg,
+				color-mix(in srgb, var(--kitpilot-fill-blue) var(--kitpilot-chatbox-tint), transparent) 0%,
+				color-mix(in srgb, var(--kitpilot-fill-teal) var(--kitpilot-chatbox-tint), transparent) 55%,
+				color-mix(in srgb, var(--kitpilot-fill-green) var(--kitpilot-chatbox-tint), transparent) 100%
+			)
+			padding-box,
+		linear-gradient(
+				color-mix(in srgb, var(--vscode-input-background) var(--kitpilot-chatbox-base), transparent),
+				color-mix(in srgb, var(--vscode-input-background) var(--kitpilot-chatbox-base), transparent)
+			)
+			padding-box,
+		linear-gradient(110deg, var(--kitpilot-glow-blue), var(--kitpilot-glow-teal) 55%, var(--kitpilot-glow-green))
+			border-box;
+	box-shadow:
+		0 0 18px -4px color-mix(in srgb, var(--kitpilot-glow-blue) var(--kitpilot-chatbox-glow), transparent),
+		0 0 26px -8px color-mix(in srgb, var(--kitpilot-glow-green) var(--kitpilot-chatbox-glow), transparent);
+	backdrop-filter: blur(10px) saturate(140%);
+	transition: box-shadow 200ms ease;
+}
+
+/* The text of the box uses the system font. All three layers (the text area,
+   the highlight layer and the placeholder) get the same font, so they stay
+   aligned. */
+.kitpilot-chatbox .font-vscode-font-family {
+	font-family: var(--kitpilot-ui-font);
+	letter-spacing: 0.005em;
+}
+
+/* Give each control the matching input foreground and a see-through pill. */
 .kitpilot-chat-control {
 	color: var(--vscode-input-foreground);
-	background: var(--vscode-input-background);
-	border-color: var(--vscode-input-border, var(--vscode-dropdown-border, var(--vscode-contrastBorder, transparent)));
+	background: color-mix(in srgb, var(--vscode-input-background) 55%, transparent);
+	border-color: color-mix(in srgb, var(--vscode-input-foreground) 18%, transparent);
+	border-radius: 9999px;
+	backdrop-filter: blur(6px);
 }
 
 .kitpilot-chat-control:hover:not(:disabled) {
 	border-color: var(--vscode-focusBorder);
+}
+
+/* The send button is a filled circle when there is text to send. */
+.kitpilot-send-ready {
+	background: linear-gradient(135deg, var(--kitpilot-glow-teal), var(--kitpilot-glow-green));
+	color: #06231d;
+	box-shadow: 0 0 10px -2px color-mix(in srgb, var(--kitpilot-glow-teal) 55%, transparent);
+}
+
+.kitpilot-send-ready:hover:not(:disabled) {
+	filter: brightness(1.08);
 }
 
 .kitpilot-chat-control-attention {
@@ -804,9 +869,33 @@ body.vscode-high-contrast-light .kitpilot-mode-icon {
 	color: inherit;
 }
 
+/* High contrast themes and "reduce transparency" get a solid box without a glow. */
 body.vscode-high-contrast .kitpilot-chatbox,
 body.vscode-high-contrast-light .kitpilot-chatbox {
 	background: var(--vscode-input-background);
+	border-color: var(--vscode-contrastBorder, var(--vscode-input-border, transparent));
+	box-shadow: none;
+	backdrop-filter: none;
+}
+
+body.vscode-high-contrast .kitpilot-send-ready,
+body.vscode-high-contrast-light .kitpilot-send-ready {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	box-shadow: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.kitpilot-chatbox {
+		background:
+			linear-gradient(var(--vscode-input-background), var(--vscode-input-background)) padding-box,
+			linear-gradient(110deg, var(--kitpilot-glow-blue), var(--kitpilot-glow-green)) border-box;
+		backdrop-filter: none;
+	}
+	.kitpilot-chat-control {
+		background: var(--vscode-input-background);
+		backdrop-filter: none;
+	}
 }
 
 @media (forced-colors: active) {
@@ -816,14 +905,20 @@ body.vscode-high-contrast-light .kitpilot-chatbox {
 	.kitpilot-chatbox {
 		background: Canvas;
 		color: CanvasText;
+		border-color: CanvasText;
+		box-shadow: none;
 	}
 }
 
-/* One focus ring on the container instead of an inner rectangle on the
-   textarea (the textarea's own outline is suppressed below). */
+/* When the box has focus, the glow is brighter and a thin ring in the focus
+   color shows. The textarea's own outline is suppressed below. */
 .kitpilot-chatbox:focus-within {
-	outline: 1.5px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder) 70%, transparent),
+		0 0 22px -2px
+			color-mix(in srgb, var(--kitpilot-glow-blue) calc(var(--kitpilot-chatbox-glow) + 15%), transparent),
+		0 0 32px -6px
+			color-mix(in srgb, var(--kitpilot-glow-green) calc(var(--kitpilot-chatbox-glow) + 15%), transparent);
 }
 
 .kitpilot-chatbox textarea:focus {
