@@ -958,7 +958,13 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 					isEditMode
 						? "bg-editor-background border border-none p-2 w-full"
 						: "kitpilot-chatbox relative w-[calc(100%-16px)] ml-auto mr-auto",
-				)}>
+				)}
+				data-has-text={!isEditMode && hasInputContent ? "true" : undefined}>
+				{!isEditMode && (
+					<div className="kitpilot-chatbox-fill" aria-hidden="true">
+						<div className="kitpilot-chatbox-fill__wash" />
+					</div>
+				)}
 				<div className={cn(!isEditMode && "relative")}>
 					<div
 						className={cn("chat-text-area", !isEditMode && "relative", "flex", "flex-col", "outline-none")}

@@ -762,30 +762,112 @@ body.vscode-light {
 }
 
 .kitpilot-chatbox {
+	isolation: isolate;
 	border-radius: 16px;
 	padding: 6px 6px 4px;
 	color: var(--vscode-input-foreground);
 	border: 1px solid transparent;
-	background:
-		linear-gradient(
-				110deg,
-				color-mix(in srgb, var(--kitpilot-fill-blue) var(--kitpilot-chatbox-tint), transparent) 0%,
-				color-mix(in srgb, var(--kitpilot-fill-teal) var(--kitpilot-chatbox-tint), transparent) 55%,
-				color-mix(in srgb, var(--kitpilot-fill-green) var(--kitpilot-chatbox-tint), transparent) 100%
-			)
-			padding-box,
-		linear-gradient(
-				color-mix(in srgb, var(--vscode-input-background) var(--kitpilot-chatbox-base), transparent),
-				color-mix(in srgb, var(--vscode-input-background) var(--kitpilot-chatbox-base), transparent)
-			)
-			padding-box,
-		linear-gradient(110deg, var(--kitpilot-glow-blue), var(--kitpilot-glow-teal) 55%, var(--kitpilot-glow-green))
-			border-box;
+	background: none;
 	box-shadow:
 		0 0 18px -4px color-mix(in srgb, var(--kitpilot-glow-blue) var(--kitpilot-chatbox-glow), transparent),
 		0 0 26px -8px color-mix(in srgb, var(--kitpilot-glow-green) var(--kitpilot-chatbox-glow), transparent);
-	backdrop-filter: blur(10px) saturate(140%);
 	transition: box-shadow 200ms ease;
+}
+
+/*
+ * The gradient border is a ring with a mask, so the inside of the box stays
+ * see-through. The box does not use backdrop-filter: on Windows without GPU
+ * acceleration, Chromium paints a backdrop-filter element black.
+ */
+.kitpilot-chatbox::after {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	z-index: -1;
+	padding: 1px;
+	border-radius: inherit;
+	background: linear-gradient(
+		110deg,
+		var(--kitpilot-glow-blue),
+		var(--kitpilot-glow-teal) 55%,
+		var(--kitpilot-glow-green)
+	);
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	pointer-events: none;
+}
+
+/*
+ * The fill: a see-through base and a wide color wash that moves very slowly.
+ * The wash moves with a transform, so the GPU (or the compositor) moves it
+ * without a new paint of the box. While there is text in the box, the fill
+ * dims by 30%. The text does not change.
+ */
+.kitpilot-chatbox-fill {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	border-radius: 15px;
+	opacity: 1;
+	transition: opacity 400ms ease;
+	pointer-events: none;
+}
+
+.kitpilot-chatbox[data-has-text="true"] .kitpilot-chatbox-fill {
+	opacity: 0.7;
+}
+
+.kitpilot-chatbox-fill__wash {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 200%;
+	/* Three layers, top first: the deep tint, the see-through input color, and
+	   the bright border colors. The bright layer under the others gives the
+	   fill its glow. */
+	background:
+		linear-gradient(
+			100deg,
+			color-mix(in srgb, var(--kitpilot-fill-blue) var(--kitpilot-chatbox-tint), transparent) 0%,
+			color-mix(in srgb, var(--kitpilot-fill-teal) var(--kitpilot-chatbox-tint), transparent) 25%,
+			color-mix(in srgb, var(--kitpilot-fill-green) var(--kitpilot-chatbox-tint), transparent) 50%,
+			color-mix(in srgb, var(--kitpilot-fill-teal) var(--kitpilot-chatbox-tint), transparent) 75%,
+			color-mix(in srgb, var(--kitpilot-fill-blue) var(--kitpilot-chatbox-tint), transparent) 100%
+		),
+		linear-gradient(
+			color-mix(in srgb, var(--vscode-input-background) var(--kitpilot-chatbox-base), transparent),
+			color-mix(in srgb, var(--vscode-input-background) var(--kitpilot-chatbox-base), transparent)
+		),
+		linear-gradient(
+			100deg,
+			var(--kitpilot-glow-blue) 0%,
+			var(--kitpilot-glow-teal) 25%,
+			var(--kitpilot-glow-green) 50%,
+			var(--kitpilot-glow-teal) 75%,
+			var(--kitpilot-glow-blue) 100%
+		);
+	animation: kitpilot-chatbox-wash 24s ease-in-out infinite alternate;
+	will-change: transform;
+}
+
+@keyframes kitpilot-chatbox-wash {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-50%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.kitpilot-chatbox-fill__wash {
+		animation: none;
+	}
 }
 
 /* The text of the box uses the system font. All three layers (the text area,
@@ -802,7 +884,6 @@ body.vscode-light {
 	background: color-mix(in srgb, var(--vscode-input-background) 55%, transparent);
 	border-color: color-mix(in srgb, var(--vscode-input-foreground) 18%, transparent);
 	border-radius: 9999px;
-	backdrop-filter: blur(6px);
 }
 
 .kitpilot-chat-control:hover:not(:disabled) {
@@ -875,7 +956,13 @@ body.vscode-high-contrast-light .kitpilot-chatbox {
 	background: var(--vscode-input-background);
 	border-color: var(--vscode-contrastBorder, var(--vscode-input-border, transparent));
 	box-shadow: none;
-	backdrop-filter: none;
+}
+
+body.vscode-high-contrast .kitpilot-chatbox::after,
+body.vscode-high-contrast-light .kitpilot-chatbox::after,
+body.vscode-high-contrast .kitpilot-chatbox-fill,
+body.vscode-high-contrast-light .kitpilot-chatbox-fill {
+	display: none;
 }
 
 body.vscode-high-contrast .kitpilot-send-ready,
@@ -886,15 +973,14 @@ body.vscode-high-contrast-light .kitpilot-send-ready {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-	.kitpilot-chatbox {
-		background:
-			linear-gradient(var(--vscode-input-background), var(--vscode-input-background)) padding-box,
-			linear-gradient(110deg, var(--kitpilot-glow-blue), var(--kitpilot-glow-green)) border-box;
-		backdrop-filter: none;
+	.kitpilot-chatbox-fill {
+		background: var(--vscode-input-background);
+	}
+	.kitpilot-chatbox-fill__wash {
+		display: none;
 	}
 	.kitpilot-chat-control {
 		background: var(--vscode-input-background);
-		backdrop-filter: none;
 	}
 }
 
@@ -907,6 +993,10 @@ body.vscode-high-contrast-light .kitpilot-send-ready {
 		color: CanvasText;
 		border-color: CanvasText;
 		box-shadow: none;
+	}
+	.kitpilot-chatbox::after,
+	.kitpilot-chatbox-fill {
+		display: none;
 	}
 }
 
@@ -930,6 +1020,12 @@ body.vscode-high-contrast-light .kitpilot-send-ready {
 	color: var(--vscode-input-foreground);
 	opacity: 1;
 	font-weight: 500;
+}
+
+/* Segoe UI has no medium weight, so Windows shows 500 as semibold. Use the
+   normal weight there. */
+:root[data-os="windows"] .chat-text-area textarea::placeholder {
+	font-weight: 400;
 }
 
 /* Thinking Effort indicator: gradient text in the brand hues (same pair as the
