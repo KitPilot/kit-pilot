@@ -1,5 +1,16 @@
 # KitPilot Changelog
 
+## 0.2.20
+
+### Fixed
+
+- **The chat box now shows its color fill on Windows.** Before, on some Windows computers the fill was black and only the border had color. Now the fill shows on Windows as on the Mac.
+- **The placeholder text in the chat box is no longer bold on Windows.** The Windows font has no medium weight, so Windows showed the text as semibold. Now Windows shows it in the normal weight.
+
+### Changed
+
+- **The chat box fill now dims while you type, and its colors move slowly.** When there is text in the box, the fill dims by 30%, and the text does not change. The blue, teal and green colors move across the box in a slow cycle. If you turn on "reduce motion" in your operating system, the colors do not move.
+
 ## 0.2.19
 
 ### Added
