@@ -550,7 +550,18 @@ export interface WebviewMessage {
 	dataUri?: string
 	askResponse?: ClineAskResponse
 	/** For `taskReview`: what the user did on the review card. */
-	reviewAction?: "start" | "approve" | "requestChanges" | "reject" | "openChanges" | "copy" | "retry"
+	reviewAction?:
+		| "start"
+		| "approve"
+		| "requestChanges"
+		| "reject"
+		| "openChanges"
+		| "copy"
+		| "retry"
+		| "select"
+		| "discuss"
+		| "stop"
+		| "selectReviewer"
 	apiConfiguration?: ProviderSettings
 	images?: string[]
 	bool?: boolean

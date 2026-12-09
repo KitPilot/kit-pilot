@@ -543,14 +543,9 @@
 		"failed": "The review did not complete.",
 		"retry": "Retry",
 		"noDiff": "No diff was available. The review used the tool calls of the task only.",
-		"claims": "Claims",
-		"findings": "Findings",
 		"suggestion": "Suggested fix:",
 		"openChanges": "Open changes",
 		"copy": "Copy findings",
-		"approve": "Approve",
-		"requestChanges": "Request changes",
-		"requestChangesTooltip": "Send the blocking findings and the unsupported claims to the model. The task continues.",
 		"reject": "Reject",
 		"rejectTooltip": "Restore the files to the start of the task. KitPilot asks you before it changes files.",
 		"verdict": {
@@ -564,8 +559,8 @@
 			"contradicted": "Contradicted"
 		},
 		"decided": {
-			"approve": "You approved the work.",
-			"changes_requested": "You requested changes. KitPilot sent the findings to the model.",
+			"approve": "You accepted the work without changes.",
+			"changes_requested": "KitPilot sent {{count}} points to the model. The task continues below.",
 			"reject": "You rejected the work."
 		},
 		"restored": "KitPilot restored the files to the start of the task.",
@@ -577,7 +572,30 @@
 			"automatic": "Automatic: a different family",
 			"recommended": "recommended",
 			"sameFamily": "This model is of the same family as the task model. It can miss the same errors.",
-			"note": "The model that you select starts the review and becomes the default reviewer."
+			"note": "The model that you select becomes the default reviewer for all tasks. Select Review to start."
+		},
+		"supportedClaims": "Supported claims",
+		"points": "Points to fix",
+		"selectPoint": "Select point {{id}}",
+		"discuss": "Discuss",
+		"fixSelected": "Fix selected ({{count}})",
+		"fixSelectedTooltip": "Send the selected points to the task model. The task continues.",
+		"accept": "Accept as is",
+		"acceptTooltip": "Close the review. The files and the task do not change.",
+		"discussion": {
+			"tooltip": "The task model answers each point. Then the reviewer rules on each point that the task model disputes. No file changes.",
+			"sameModel": "The same model reviewed the work, so it discusses with itself. The discussion is less useful.",
+			"running": "The discussion is in progress",
+			"stop": "Stop",
+			"failed": "The discussion did not complete.",
+			"cancelled": "The discussion stopped.",
+			"done": "The discussion is complete. The selection now shows the points that are agreed or that still stand.",
+			"taskModel": "Task model",
+			"reviewer": "Reviewer",
+			"agree": "agrees",
+			"disagree": "disagrees",
+			"withdrawn": "withdrawn",
+			"stands": "stands"
 		}
 	}
 }

@@ -680,21 +680,30 @@ export const webviewMessageHandler = async (provider: ClineProvider, message: We
 			}
 			break
 		case "taskReview": {
+			// The reviewer menu saves the default reviewer. It does not start a review.
+			if (message.reviewAction === "selectReviewer") {
+				await setTaskReviewModelSetting(message.text?.trim() || OTHER_FAMILY)
+				break
+			}
 			const task = provider.getCurrentTask()
 			const ts = message.messageTs
 			if (!task || typeof ts !== "number") break
 			const review = provider.taskReview
 			try {
 				switch (message.reviewAction) {
-					case "start": {
-						// A reviewer chosen from the menu of the Review button also
-						// becomes the default for later reviews.
-						const reviewer = message.text?.trim()
-						if (reviewer) await setTaskReviewModelSetting(reviewer)
+					case "start":
 						// Do not wait: the review card shows the progress.
-						void review.start(task, ts, reviewer && reviewer !== OTHER_FAMILY ? reviewer : undefined)
+						void review.start(task, ts)
 						break
-					}
+					case "discuss":
+						void review.discuss(task, ts)
+						break
+					case "stop":
+						review.stop(task)
+						break
+					case "select":
+						await review.select(task, ts, message.values?.ids)
+						break
 					case "retry":
 						void review.retry(task, ts)
 						break

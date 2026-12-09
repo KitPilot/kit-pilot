@@ -51,6 +51,9 @@ export interface TaskReviewReviewer {
 	name: string
 	/** True if no model of another family was available. */
 	sameAsWorking: boolean
+	/** The vendor and the ID of the model, so the discussion can use the same model again. */
+	vendor?: string
+	id?: string
 }
 
 export interface TaskReviewRecord {
@@ -80,6 +83,103 @@ export interface TaskReviewRecord {
 	tokensIn: number
 	tokensOut: number
 	requests: number
+	/** The IDs of the points that the user selected. Undefined means the first selection. */
+	selected?: string[]
+	/** The discussion between the task model and the reviewer. */
+	deliberation?: TaskReviewDeliberation
+	/** The IDs of the points that "Fix selected" sent to the task model. */
+	sentIds?: string[]
+}
+
+/**
+ * A point of a review: one finding (`F1`, `F2`, ...) or one claim that is not
+ * supported or is contradicted (`C1`, `C2`, ...). The number of a claim is its
+ * place in the list of all claims.
+ */
+export interface TaskReviewPoint {
+	id: string
+	kind: "finding" | "claim"
+	severity: "blocking" | "advisory"
+	title: string
+	detail: string
+	file?: string
+	line?: number
+	suggestion?: string
+}
+
+/** The answer of the task model to one point. */
+export interface TaskReviewResponse {
+	id: string
+	position: "agree" | "disagree"
+	argument: string
+}
+
+/** The ruling of the reviewer on one disputed point. */
+export interface TaskReviewRuling {
+	id: string
+	ruling: "withdrawn" | "stands"
+	reason: string
+}
+
+export interface TaskReviewDeliberation {
+	status: "running" | "done" | "failed" | "cancelled"
+	progress?: string
+	/** The name of the task model. */
+	author?: string
+	responses: TaskReviewResponse[]
+	rulings: TaskReviewRuling[]
+	error?: string
+}
+
+/** The points of a review, in the order findings, then claims. */
+export function getReviewPoints(review: TaskReview): TaskReviewPoint[] {
+	const points: TaskReviewPoint[] = review.findings.map((finding, index) => ({
+		id: `F${index + 1}`,
+		kind: "finding",
+		severity: finding.severity,
+		title: finding.title,
+		detail: finding.detail,
+		file: finding.file,
+		line: finding.line,
+		suggestion: finding.suggestion,
+	}))
+	review.claims.forEach((claim, index) => {
+		if (claim.status === "supported") return
+		points.push({
+			id: `C${index + 1}`,
+			kind: "claim",
+			severity: "blocking",
+			title: claim.claim,
+			detail: claim.evidence,
+		})
+	})
+	return points
+}
+
+/**
+ * The selection that the card shows first. Before a discussion: the blocking
+ * points. After a discussion: the points that the task model agrees with, and
+ * the disputed points that stand.
+ */
+export function getDefaultSelection(review: TaskReview, deliberation?: TaskReviewDeliberation): string[] {
+	const points = getReviewPoints(review)
+	if (deliberation?.status !== "done") {
+		return points.filter((point) => point.severity === "blocking").map((point) => point.id)
+	}
+	return points
+		.filter((point) => {
+			const response = deliberation.responses.find((item) => item.id === point.id)
+			if (!response || response.position === "agree") return true
+			const ruling = deliberation.rulings.find((item) => item.id === point.id)
+			return !ruling || ruling.ruling === "stands"
+		})
+		.map((point) => point.id)
+}
+
+/** The selection of a review: the stored one, or the first selection. */
+export function getSelection(record: TaskReviewRecord): string[] {
+	if (!record.review) return []
+	return record.selected ?? getDefaultSelection(record.review, record.deliberation)
 }
 
 export type TaskReviewMode = "off" | "ask" | "auto"
