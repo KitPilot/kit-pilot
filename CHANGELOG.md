@@ -1,5 +1,22 @@
 # KitPilot Changelog
 
+## 0.2.19
+
+### Added
+
+- **You can now discuss a review before you decide.** Select **Discuss** on the review card. The model that did the task answers each point: it agrees, or it disagrees and gives evidence. Then the reviewer rules on each disputed point, after it checks the evidence in the files. The card shows the answers and the rulings under each point. Neither model changes files during the discussion.
+- **You now select which points the model fixes.** Each finding and each unsupported claim has a checkbox. The blocking points are selected first, and after a discussion the selection shows the points that are agreed or that still stand. **Fix selected** sends only the selected points to the model, and the task continues.
+
+### Changed
+
+- **The reviewer menu now only selects the reviewer.** Before, a model from the menu started the review at once. Now the button shows the model that you selected, and **Review** starts the review.
+- **Accept as is replaces Approve, and shows a clear result.** Before, **Approve** recorded your decision but nothing else changed. Now the card says that you accepted the work, removes the review comments in the editor, and offers **Start New Task**.
+- **The chat box has a new look.** It has a see-through blue-to-green fill, a gradient border with a soft glow, and the system font. The controls are pills, and the send button is a filled circle when there is text to send. Light themes get a weaker glow. High contrast themes and the "reduce transparency" setting get a solid box.
+
+### Security
+
+- **The review no longer reads a file outside the workspace because of a finding.** Before, a reviewer could name a file outside the workspace in a finding. KitPilot then read that file to count its lines and added a comment to it. Now such a finding gets no link and no comment, and KitPilot does not read the file.
+
 ## 0.2.18
 
 ### Added
