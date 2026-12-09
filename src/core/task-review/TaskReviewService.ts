@@ -39,7 +39,7 @@ import {
 	parseSubmitRulings,
 } from "./deliberation"
 import { buildReviewerMessage, formatReviewText } from "./prompt"
-import { checkFindings } from "./reviewerTools"
+import { checkFindings, isInside, resolveInWorkspace } from "./reviewerTools"
 import { clearReviewComments, findingUri, getReviewComments } from "./reviewComments"
 import {
 	runAgent,
@@ -364,11 +364,11 @@ export class TaskReviewService implements vscode.Disposable {
 
 		const { getVsCodeLmModels } = await import("../../api/providers/vscode-lm")
 		const models = await getVsCodeLmModels()
-		const model =
-			models.find((item) => !!reviewer.id && item.id === reviewer.id && item.vendor === reviewer.vendor) ??
-			models.find(
-				(item) => item.family === reviewer.family && (!reviewer.vendor || item.vendor === reviewer.vendor),
-			)
+		// A review from 0.2.17 or 0.2.18 has no model ID. Only then a match by family is permitted.
+		const sameVendor = (item: { vendor: string }) => !reviewer.vendor || item.vendor === reviewer.vendor
+		const model = reviewer.id
+			? models.find((item) => item.id === reviewer.id && sameVendor(item))
+			: models.find((item) => item.family === reviewer.family && sameVendor(item))
 		if (!model) {
 			throw new Error(
 				`The reviewer model ${reviewer.name} is not available. Start a new review to use a different model.`,
@@ -496,13 +496,21 @@ export class TaskReviewService implements vscode.Disposable {
 
 	private async checkFindings(cwd: string, findings: TaskReviewFinding[]): Promise<TaskReviewFinding[]> {
 		const lineCounts = new Map<string, number | undefined>()
+		const realRoot = await fs.realpath(cwd).catch(() => undefined)
 		for (const finding of findings) {
 			if (lineCounts.has(finding.file)) continue
+			lineCounts.set(finding.file, undefined)
+			// The model gives the path. A path outside the workspace gets no link
+			// and no comment thread, and KitPilot does not read it.
+			const absolute = resolveInWorkspace(cwd, finding.file)
+			if (!absolute || !realRoot) continue
 			try {
-				const content = await fs.readFile(path.resolve(cwd, finding.file), "utf8")
+				const real = await fs.realpath(absolute)
+				if (!isInside(realRoot, real)) continue
+				const content = await fs.readFile(real, "utf8")
 				lineCounts.set(finding.file, content.split(/\r?\n/).length)
 			} catch {
-				lineCounts.set(finding.file, undefined)
+				// The file does not exist.
 			}
 		}
 		return checkFindings(findings, (file) => lineCounts.get(file))

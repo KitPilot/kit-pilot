@@ -522,6 +522,74 @@ describe("TaskReviewService", () => {
 		})
 	})
 
+	it("fails the discussion when the exact reviewer model is not available", async () => {
+		lmMock.models = [
+			{ vendor: "copilot", family: "claude-opus-5.5", id: "claude-opus-5.5", name: "Claude Opus 5.5" },
+			{ vendor: "copilot", family: "gpt-6-astra", id: "gpt-6-astra", name: "GPT-6 Astra" },
+		]
+		handlerMock.roles.review = [
+			submit("changes_requested", [{ severity: "blocking", file: "a.ts", title: "Bug", detail: "Wrong." }]),
+		]
+		const task = createTask()
+		task.apiConfiguration = {
+			apiProvider: "vscode-lm",
+			vsCodeLmModelSelector: { vendor: "copilot", family: "claude-opus-5.5" },
+		} as any
+		const service = createService()
+		await service.start(task as any, 2)
+
+		// The same family is still there, but with a different model ID.
+		lmMock.models[1] = { vendor: "copilot", family: "gpt-6-astra", id: "gpt-6-astra-2", name: "GPT-6 Astra 2" }
+		handlerMock.roles.author = [
+			[
+				{
+					type: "tool_call",
+					id: "a1",
+					name: "submit_response",
+					arguments: JSON.stringify({ responses: [{ id: "F1", position: "disagree", argument: "No." }] }),
+				},
+			],
+		]
+		await service.discuss(task as any, task.clineMessages.at(-1)!.ts)
+		const deliberation = reviewOf(task)[0].deliberation!
+		expect(deliberation.status).toBe("failed")
+		expect(deliberation.error).toContain("is not available")
+		expect(handlerMock.calls.some((call) => call.role === "ruling")).toBe(false)
+		lmMock.models = []
+	})
+
+	it("gives no link and no thread to a finding outside the workspace, and does not read it", async () => {
+		const fsp = await import("fs/promises")
+		const os = await import("os")
+		const root = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), "review-findings-")))
+		const workspaceDir = path.join(root, "workspace")
+		await fsp.mkdir(workspaceDir)
+		await fsp.writeFile(path.join(workspaceDir, "a.ts"), "one\ntwo\n")
+		await fsp.writeFile(path.join(root, "secret.txt"), "secret\n")
+		await fsp.symlink(path.join(root, "secret.txt"), path.join(workspaceDir, "link.txt"))
+		try {
+			const finding = (file: string) => ({ severity: "blocking", file, line: 1, title: file, detail: "" })
+			handlerMock.roles.review = [
+				submit("changes_requested", [
+					finding("a.ts"),
+					finding("../secret.txt"),
+					finding(path.join(root, "secret.txt")),
+					finding("link.txt"),
+				]),
+			]
+			const task = createTask()
+			task.cwd = workspaceDir
+			await createService().start(task as any, 2)
+
+			const linkable = reviewOf(task)[0].review!.findings.map((item) => item.linkable)
+			expect(linkable).toEqual([true, false, false, false])
+			expect(vscodeMock.threads).toHaveLength(1)
+			expect(vscodeMock.threads[0].uri.fsPath).toBe(path.join(workspaceDir, "a.ts"))
+		} finally {
+			await fsp.rm(root, { recursive: true, force: true })
+		}
+	})
+
 	it("counts only completed reviews and finds the diff start", () => {
 		const message = (record: object): ClineMessage => ({
 			ts: Math.random(),
