@@ -37,7 +37,8 @@ export class ReviewComments implements vscode.Disposable {
 		this.clear()
 		this.ownerTaskId = taskId
 		for (const finding of findings) {
-			if (!finding.linkable) continue
+			// checkFindings sets linkable only for an existing file inside the workspace.
+			if (finding.linkable !== true) continue
 			const line = Math.max(0, (finding.line ?? 1) - 1)
 			const comment: vscode.Comment = {
 				body: commentBody(finding),

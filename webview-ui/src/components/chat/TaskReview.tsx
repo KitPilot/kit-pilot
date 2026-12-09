@@ -7,8 +7,14 @@ import {
 	type ExtensionMessage,
 	type TaskReviewClaimStatus,
 	type TaskReviewRecord,
+	type TaskReviewFinding,
+	type TaskReviewPoint,
+	type TaskReviewResponse,
+	type TaskReviewRuling,
 	MAX_COMPLETED_REVIEWS,
 	OTHER_FAMILY,
+	getReviewPoints,
+	getSelection,
 	selectReviewer,
 } from "@kit-pilot/types"
 
@@ -33,7 +39,16 @@ function familyGroup(family: string): string {
  * the card that shows the review. See docs/design/2026-12-08-task-review.md.
  */
 
-type ReviewAction = "start" | "approve" | "requestChanges" | "reject" | "openChanges" | "copy" | "retry"
+type ReviewAction =
+	| "start"
+	| "approve"
+	| "requestChanges"
+	| "reject"
+	| "openChanges"
+	| "copy"
+	| "retry"
+	| "discuss"
+	| "stop"
 
 function send(reviewAction: ReviewAction, messageTs: number) {
 	vscode.postMessage({ type: "taskReview", reviewAction, messageTs })
@@ -139,9 +154,11 @@ export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 	const isSameFamily = (family?: string) =>
 		!!family && !!working?.family && familyGroup(family) === familyGroup(working.family)
 
-	const start = (reviewer?: string) => {
+	const start = () => vscode.postMessage({ type: "taskReview", reviewAction: "start", messageTs: ask.ts })
+	// The menu only selects the reviewer. Review starts the review.
+	const chooseReviewer = (reviewer: string) => {
 		setOpen(false)
-		vscode.postMessage({ type: "taskReview", reviewAction: "start", messageTs: ask.ts, text: reviewer })
+		vscode.postMessage({ type: "taskReview", reviewAction: "selectReviewer", text: reviewer })
 	}
 
 	return (
@@ -179,7 +196,7 @@ export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 						<div className="px-3 pt-2 pb-1 text-xs opacity-70">{t("chat:taskReview.picker.title")}</div>
 						<div className="max-h-[300px] overflow-y-auto pb-1">
 							<div
-								onClick={() => start(OTHER_FAMILY)}
+								onClick={() => chooseReviewer(OTHER_FAMILY)}
 								className={cn(
 									"px-3 py-1 text-sm cursor-pointer flex items-center gap-2 hover:bg-vscode-list-hoverBackground",
 									!chosen &&
@@ -197,7 +214,7 @@ export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 								return (
 									<div
 										key={`${model.vendor}/${model.family}`}
-										onClick={() => start(model.family)}
+										onClick={() => chooseReviewer(model.family!)}
 										className={cn(
 											"px-3 py-1 text-sm cursor-pointer flex items-center gap-2 hover:bg-vscode-list-hoverBackground",
 											selected &&
@@ -242,6 +259,105 @@ const VERDICT_COLORS: Record<string, string> = {
 	reject: "var(--vscode-errorForeground)",
 }
 
+interface ReviewPointRowProps {
+	point: TaskReviewPoint
+	finding?: TaskReviewFinding
+	claimStatus?: TaskReviewClaimStatus
+	checked: boolean
+	canSelect: boolean
+	onToggle: () => void
+	response?: TaskReviewResponse
+	ruling?: TaskReviewRuling
+	author?: string
+}
+
+/** One point of the review: a checkbox, the point, and its discussion. */
+function ReviewPointRow({
+	point,
+	finding,
+	claimStatus,
+	checked,
+	canSelect,
+	onToggle,
+	response,
+	ruling,
+	author,
+}: ReviewPointRowProps) {
+	const { t } = useTranslation()
+	const icon =
+		point.kind === "claim"
+			? CLAIM_ICONS[claimStatus ?? "not_supported"]
+			: point.severity === "blocking"
+				? { icon: "codicon-error", color: "var(--vscode-errorForeground)" }
+				: { icon: "codicon-info", color: "var(--vscode-charts-blue)" }
+
+	return (
+		<div className="flex gap-2 text-sm" data-testid={`review-point-${point.id}`}>
+			<input
+				type="checkbox"
+				className="mt-0.5 shrink-0"
+				checked={checked}
+				disabled={!canSelect}
+				onChange={onToggle}
+				aria-label={t("chat:taskReview.selectPoint", { id: point.id })}
+			/>
+			<div className="flex flex-col min-w-0">
+				<div className="flex gap-2 items-start">
+					<span className={`codicon ${icon.icon} shrink-0 mt-0.5`} style={{ color: icon.color }} />
+					<span className="opacity-60 shrink-0">{point.id}</span>
+					<span className="font-bold">
+						{point.kind === "claim"
+							? `${t(`chat:taskReview.claimStatus.${claimStatus ?? "not_supported"}`)}: `
+							: ""}
+						{point.title}
+					</span>
+				</div>
+				<div className="ml-6">
+					{finding && finding.linkable !== false && (
+						<a
+							href="#"
+							onClick={(e) => {
+								e.preventDefault()
+								vscode.postMessage({
+									type: "openFile",
+									text: `./${finding.file}`,
+									values: finding.line ? { line: finding.line } : undefined,
+								})
+							}}>
+							{finding.line ? `${finding.file}:${finding.line}` : finding.file}
+						</a>
+					)}
+					{finding && finding.linkable === false && <span className="opacity-70">{finding.file}</span>}
+					{point.detail && <div>{point.detail}</div>}
+					{point.suggestion && (
+						<div className="opacity-80">
+							{t("chat:taskReview.suggestion")} {point.suggestion}
+						</div>
+					)}
+					{response && (
+						<div className="mt-1">
+							<span className="font-bold">
+								{author ?? t("chat:taskReview.discussion.taskModel")}:{" "}
+								{t(`chat:taskReview.discussion.${response.position}`)}
+							</span>{" "}
+							<span className="opacity-80">{response.argument}</span>
+						</div>
+					)}
+					{ruling && (
+						<div>
+							<span className="font-bold">
+								{t("chat:taskReview.discussion.reviewer")}:{" "}
+								{t(`chat:taskReview.discussion.${ruling.ruling}`)}
+							</span>{" "}
+							<span className="opacity-80">{ruling.reason}</span>
+						</div>
+					)}
+				</div>
+			</div>
+		</div>
+	)
+}
+
 /** The card of a `task_review` message. */
 export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 	const { t } = useTranslation()
@@ -251,9 +367,24 @@ export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 
 	const pending = isCompletionPending(clineMessages, record.askTs)
 	const review = record.review
-	const canDecide = record.status === "done" && !!review && !record.decision && !record.stale && pending
+	const deliberation = record.deliberation
+	const discussing = deliberation?.status === "running"
+	const canAct = record.status === "done" && !!review && !record.decision && !record.stale && pending && !discussing
+	// The selection is locked while the discussion runs.
+	const canSelect = canAct
 	const isStale = record.status === "done" && !record.decision && (record.stale || !pending)
 	const reviewer = record.reviewer
+	const points = review ? getReviewPoints(review) : []
+	const supportedClaims = review ? review.claims.filter((claim) => claim.status === "supported") : []
+	const selection = getSelection(record)
+	const canDiscuss = points.length > 0 && deliberation?.status !== "done"
+	// A review from 0.2.17 or 0.2.18 has no list of the sent points.
+	const sentCount = record.sentIds?.length ?? points.filter((point) => point.severity === "blocking").length
+
+	const toggle = (id: string) => {
+		const ids = selection.includes(id) ? selection.filter((item) => item !== id) : [...selection, id]
+		vscode.postMessage({ type: "taskReview", reviewAction: "select", messageTs: message.ts, values: { ids } })
+	}
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -304,15 +435,15 @@ export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 
 					{record.noDiff && <div className="text-sm opacity-80">{t("chat:taskReview.noDiff")}</div>}
 
-					{review.claims.length > 0 && (
+					{supportedClaims.length > 0 && (
 						<div className="flex flex-col gap-1">
-							<div className="font-bold text-sm">{t("chat:taskReview.claims")}</div>
-							{review.claims.map((claim, index) => (
+							<div className="font-bold text-sm">{t("chat:taskReview.supportedClaims")}</div>
+							{supportedClaims.map((claim, index) => (
 								<div key={index} className="flex gap-2 text-sm">
 									<span
-										className={`codicon ${CLAIM_ICONS[claim.status].icon} shrink-0`}
-										style={{ color: CLAIM_ICONS[claim.status].color }}
-										title={t(`chat:taskReview.claimStatus.${claim.status}`)}
+										className={`codicon ${CLAIM_ICONS.supported.icon} shrink-0`}
+										style={{ color: CLAIM_ICONS.supported.color }}
+										title={t("chat:taskReview.claimStatus.supported")}
 									/>
 									<span>
 										{claim.claim}
@@ -323,50 +454,60 @@ export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 						</div>
 					)}
 
-					{review.findings.length > 0 && (
-						<div className="flex flex-col gap-1">
-							<div className="font-bold text-sm">{t("chat:taskReview.findings")}</div>
-							{review.findings.map((finding, index) => (
-								<div key={index} className="flex flex-col text-sm">
-									<div className="flex gap-2">
-										<span
-											className={`codicon ${finding.severity === "blocking" ? "codicon-error" : "codicon-info"} shrink-0`}
-											style={{
-												color:
-													finding.severity === "blocking"
-														? "var(--vscode-errorForeground)"
-														: "var(--vscode-charts-blue)",
-											}}
-										/>
-										<span className="font-bold">{finding.title}</span>
-									</div>
-									<div className="ml-6">
-										{finding.linkable !== false ? (
-											<a
-												href="#"
-												onClick={(e) => {
-													e.preventDefault()
-													vscode.postMessage({
-														type: "openFile",
-														text: `./${finding.file}`,
-														values: finding.line ? { line: finding.line } : undefined,
-													})
-												}}>
-												{finding.line ? `${finding.file}:${finding.line}` : finding.file}
-											</a>
-										) : (
-											<span className="opacity-70">{finding.file}</span>
-										)}
-										<div>{finding.detail}</div>
-										{finding.suggestion && (
-											<div className="opacity-80">
-												{t("chat:taskReview.suggestion")} {finding.suggestion}
-											</div>
-										)}
-									</div>
-								</div>
+					{points.length > 0 && (
+						<div className="flex flex-col gap-2">
+							<div className="font-bold text-sm">{t("chat:taskReview.points")}</div>
+							{points.map((point) => (
+								<ReviewPointRow
+									key={point.id}
+									point={point}
+									finding={
+										point.kind === "finding"
+											? review.findings[Number(point.id.slice(1)) - 1]
+											: undefined
+									}
+									claimStatus={
+										point.kind === "claim"
+											? review.claims[Number(point.id.slice(1)) - 1]?.status
+											: undefined
+									}
+									checked={selection.includes(point.id)}
+									canSelect={canSelect}
+									onToggle={() => toggle(point.id)}
+									response={deliberation?.responses.find((item) => item.id === point.id)}
+									ruling={deliberation?.rulings.find((item) => item.id === point.id)}
+									author={deliberation?.author}
+								/>
 							))}
 						</div>
+					)}
+
+					{deliberation?.status === "running" && (
+						<div className="flex items-center gap-2 text-sm">
+							<span className="codicon codicon-loading codicon-modifier-spin" />
+							<span>{deliberation.progress ?? t("chat:taskReview.discussion.running")}</span>
+							<Button variant="outline" size="sm" onClick={() => send("stop", message.ts)}>
+								{t("chat:taskReview.discussion.stop")}
+							</Button>
+						</div>
+					)}
+					{deliberation?.status === "failed" && (
+						<div className="flex items-center gap-2 text-sm">
+							<span className="text-vscode-errorForeground">
+								{deliberation.error ?? t("chat:taskReview.discussion.failed")}
+							</span>
+							{canAct && (
+								<Button variant="secondary" size="sm" onClick={() => send("retry", message.ts)}>
+									{t("chat:taskReview.retry")}
+								</Button>
+							)}
+						</div>
+					)}
+					{deliberation?.status === "cancelled" && (
+						<div className="text-sm opacity-80">{t("chat:taskReview.discussion.cancelled")}</div>
+					)}
+					{deliberation?.status === "done" && (
+						<div className="text-sm opacity-80">{t("chat:taskReview.discussion.done")}</div>
 					)}
 
 					<div className="flex flex-wrap gap-2">
@@ -380,17 +521,33 @@ export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 						</Button>
 					</div>
 
-					{canDecide && (
+					{canAct && (
 						<div className="flex flex-wrap gap-2">
-							<Button variant="primary" size="sm" onClick={() => send("approve", message.ts)}>
-								{t("chat:taskReview.approve")}
-							</Button>
-							<StandardTooltip content={t("chat:taskReview.requestChangesTooltip")}>
+							{canDiscuss && (
+								<StandardTooltip
+									content={
+										reviewer?.sameAsWorking
+											? t("chat:taskReview.discussion.sameModel")
+											: t("chat:taskReview.discussion.tooltip")
+									}>
+									<Button variant="secondary" size="sm" onClick={() => send("discuss", message.ts)}>
+										<span className="codicon codicon-comment-discussion mr-1" />
+										{t("chat:taskReview.discuss")}
+									</Button>
+								</StandardTooltip>
+							)}
+							<StandardTooltip content={t("chat:taskReview.fixSelectedTooltip")}>
 								<Button
-									variant="secondary"
+									variant="primary"
 									size="sm"
+									disabled={selection.length === 0}
 									onClick={() => send("requestChanges", message.ts)}>
-									{t("chat:taskReview.requestChanges")}
+									{t("chat:taskReview.fixSelected", { count: selection.length })}
+								</Button>
+							</StandardTooltip>
+							<StandardTooltip content={t("chat:taskReview.acceptTooltip")}>
+								<Button variant="secondary" size="sm" onClick={() => send("approve", message.ts)}>
+									{t("chat:taskReview.accept")}
 								</Button>
 							</StandardTooltip>
 							<StandardTooltip content={t("chat:taskReview.rejectTooltip")}>
@@ -401,13 +558,29 @@ export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 						</div>
 					)}
 
-					{record.decision && (
+					{record.decision === "approve" && (
+						<div className="flex flex-wrap items-center gap-2 text-sm">
+							<span className="codicon codicon-pass" style={{ color: "var(--vscode-charts-green)" }} />
+							<span>{t("chat:taskReview.decided.approve")}</span>
+							{pending && (
+								<Button
+									variant="secondary"
+									size="sm"
+									onClick={() => vscode.postMessage({ type: "clearTask" })}>
+									{t("chat:startNewTask.title")}
+								</Button>
+							)}
+						</div>
+					)}
+					{record.decision === "changes_requested" && (
 						<div className="text-sm opacity-80">
-							{t(`chat:taskReview.decided.${record.decision}`)}
-							{record.decision === "reject" &&
-								(record.restored
-									? ` ${t("chat:taskReview.restored")}`
-									: ` ${t("chat:taskReview.notRestored")}`)}
+							{t("chat:taskReview.decided.changes_requested", { count: sentCount })}
+						</div>
+					)}
+					{record.decision === "reject" && (
+						<div className="text-sm opacity-80">
+							{t("chat:taskReview.decided.reject")}{" "}
+							{record.restored ? t("chat:taskReview.restored") : t("chat:taskReview.notRestored")}
 						</div>
 					)}
 

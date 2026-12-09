@@ -1,3 +1,5 @@
+import type OpenAI from "openai"
+
 import type { ApiHandlerCreateMessageMetadata } from "../../api"
 import type { ApiStream } from "../../api/transform/stream"
 
@@ -41,6 +43,26 @@ export interface RequestUsage {
 	cacheWriteTokens?: number
 	totalCost?: number
 }
+
+/** The tool that ends a loop, and the check of its arguments. */
+export interface SubmitTool<T> {
+	name: string
+	parse(args: unknown): { value: T } | { error: string }
+}
+
+export interface RunAgentOptions<T> extends RunReviewerOptions {
+	systemPrompt: string
+	/** The read-only tools and the submit tool. */
+	tools: OpenAI.Chat.ChatCompletionTool[]
+	submit: SubmitTool<T>
+	/** The text of the error when the model does not submit, for example "The reviewer did not submit a review". */
+	noSubmitError: string
+}
+
+export type RunAgentResult<T> =
+	| { outcome: "done"; value: T }
+	| { outcome: "stopped"; reason: string }
+	| { outcome: "failed"; error: string }
 
 export interface RunReviewerOptions {
 	handler: ReviewerHandler
@@ -145,7 +167,7 @@ async function runReadTool(
 	}
 }
 
-export async function runReviewer(options: RunReviewerOptions): Promise<RunReviewerResult> {
+export async function runAgent<T>(options: RunAgentOptions<T>): Promise<RunAgentResult<T>> {
 	const { handler, workspace, onProgress } = options
 	const maxRequests = options.maxRequests ?? MAX_REVIEW_REQUESTS
 	const messages: any[] = [{ role: "user", content: [{ type: "text", text: options.firstMessage }] }]
@@ -158,10 +180,10 @@ export async function runReviewer(options: RunReviewerOptions): Promise<RunRevie
 		let text = ""
 		const calls: ToolCall[] = []
 		try {
-			const stream = handler.createMessage(REVIEWER_SYSTEM_PROMPT, messages, {
+			const stream = handler.createMessage(options.systemPrompt, messages, {
 				taskId: options.taskId,
 				purpose: "review",
-				tools: REVIEWER_TOOLS,
+				tools: options.tools,
 			})
 			for await (const chunk of stream) {
 				if (options.isCancelled?.()) break
@@ -195,20 +217,20 @@ export async function runReviewer(options: RunReviewerOptions): Promise<RunRevie
 		if (calls.length === 0) {
 			messages.push({
 				role: "user",
-				content: [{ type: "text", text: "Use the tools. When the review is complete, call submit_review." }],
+				content: [{ type: "text", text: `Use the tools. When you are done, call ${options.submit.name}.` }],
 			})
 			continue
 		}
 
 		const results: any[] = []
 		for (const call of calls) {
-			if (call.name === "submit_review") {
-				const parsed = parseSubmitReview(call.input)
-				if ("review" in parsed) return { outcome: "done", review: parsed.review }
+			if (call.name === options.submit.name) {
+				const parsed = options.submit.parse(call.input)
+				if ("value" in parsed) return { outcome: "done", value: parsed.value }
 				results.push({
 					type: "tool_result",
 					tool_use_id: call.id,
-					content: `Error: ${parsed.error} Call submit_review again.`,
+					content: `Error: ${parsed.error} Call ${options.submit.name} again.`,
 				})
 				continue
 			}
@@ -219,5 +241,23 @@ export async function runReviewer(options: RunReviewerOptions): Promise<RunRevie
 		messages.push({ role: "user", content: results })
 	}
 
-	return { outcome: "failed", error: `The reviewer did not submit a review within ${maxRequests} requests.` }
+	return { outcome: "failed", error: `${options.noSubmitError} within ${maxRequests} requests.` }
+}
+
+/** The loop of the reviewer: it ends with `submit_review`. */
+export async function runReviewer(options: RunReviewerOptions): Promise<RunReviewerResult> {
+	const result = await runAgent({
+		...options,
+		systemPrompt: REVIEWER_SYSTEM_PROMPT,
+		tools: REVIEWER_TOOLS,
+		submit: {
+			name: "submit_review",
+			parse: (args) => {
+				const parsed = parseSubmitReview(args)
+				return "review" in parsed ? { value: parsed.review } : parsed
+			},
+		},
+		noSubmitError: "The reviewer did not submit a review",
+	})
+	return result.outcome === "done" ? { outcome: "done", review: result.value } : result
 }

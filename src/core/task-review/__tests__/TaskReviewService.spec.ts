@@ -1,6 +1,6 @@
 import * as path from "path"
 
-import type { ClineMessage } from "@kit-pilot/types"
+import { type ClineMessage, getSelection } from "@kit-pilot/types"
 
 const vscodeMock = vi.hoisted(() => {
 	class Range {
@@ -63,14 +63,28 @@ const vscodeMock = vi.hoisted(() => {
 
 vi.mock("vscode", () => vscodeMock)
 
-const handlerMock = vi.hoisted(() => ({ turns: [] as any[][] }))
+type Role = "review" | "author" | "ruling"
+const handlerMock = vi.hoisted(() => ({
+	turns: [] as any[][],
+	roles: {} as Partial<Record<"review" | "author" | "ruling", any[][]>>,
+	calls: [] as Array<{ role: string; family?: string }>,
+}))
 vi.mock("../../../api", () => ({
-	buildApiHandler: () => {
-		let index = 0
+	buildApiHandler: (settings: any) => {
+		const counters: Record<string, number> = {}
 		return {
 			getModel: () => ({ id: "test-model", info: { inputPrice: 0, outputPrice: 0 } }),
-			createMessage: () => {
-				const turn = handlerMock.turns[Math.min(index++, handlerMock.turns.length - 1)]
+			createMessage: (system: string) => {
+				const role: Role = system.startsWith("You did a task")
+					? "author"
+					: system.startsWith("You reviewed a task")
+						? "ruling"
+						: "review"
+				handlerMock.calls.push({ role, family: settings?.vsCodeLmModelSelector?.family })
+				const turns = handlerMock.roles[role] ?? handlerMock.turns
+				const index = counters[role] ?? 0
+				counters[role] = index + 1
+				const turn = turns[Math.min(index, turns.length - 1)]
 				return (async function* () {
 					for (const chunk of turn) yield chunk
 					yield { type: "usage", inputTokens: 1000, outputTokens: 100, totalCost: 0.01 }
@@ -160,6 +174,8 @@ describe("TaskReviewService", () => {
 	beforeEach(() => {
 		vscodeMock.threads.length = 0
 		checkpointMock.service = undefined
+		handlerMock.roles = {}
+		handlerMock.calls = []
 		vi.clearAllMocks()
 	})
 
@@ -265,7 +281,9 @@ describe("TaskReviewService", () => {
 			},
 		])
 		checkpointMock.service = { getDiff }
-		handlerMock.turns = [submit("changes_requested")]
+		handlerMock.turns = [
+			submit("changes_requested", [{ severity: "blocking", file: "a.ts", title: "Bug", detail: "Wrong." }]),
+		]
 		const task = createTask({ checkpoints: true })
 		const service = createService()
 		await service.start(task as any, 2)
@@ -367,6 +385,209 @@ describe("TaskReviewService", () => {
 		await service.start(chosen as any, 2, "claude-sonnet-5")
 		expect(reviewOf(chosen)[0].reviewer).toMatchObject({ family: "claude-sonnet-5", sameAsWorking: false })
 		lmMock.models = []
+	})
+
+	describe("discussion and decisions", () => {
+		const findings = [
+			{ severity: "blocking", file: "a.ts", title: "Wrong import", detail: "The path is wrong." },
+			{ severity: "advisory", file: "b.ts", title: "Long name", detail: "Rename it." },
+			{ severity: "blocking", file: "c.ts", title: "No null check", detail: "It can crash." },
+		]
+		const respond = (responses: object[]) => [
+			{ type: "tool_call", id: "a1", name: "submit_response", arguments: JSON.stringify({ responses }) },
+		]
+		const rule = (rulings: object[]) => [
+			{ type: "tool_call", id: "r1", name: "submit_rulings", arguments: JSON.stringify({ rulings }) },
+		]
+
+		async function reviewed() {
+			handlerMock.roles.review = [submit("changes_requested", findings)]
+			const task = createTask()
+			const service = createService()
+			await service.start(task as any, 2)
+			return { task, service, reviewTs: task.clineMessages.at(-1)!.ts }
+		}
+
+		it("selects the blocking points first, and Fix selected sends only the selected points", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			await service.select(task as any, reviewTs, ["F2", "X9"])
+			expect(reviewOf(task)[0].selected).toEqual(["F2"])
+
+			await service.decide(task as any, reviewTs, "changes_requested")
+			const text = (task.handleWebviewAskResponse.mock.calls[0] as unknown[])[1] as string
+			expect(text).toContain("F2")
+			expect(text).not.toContain("Wrong import")
+			expect(reviewOf(task)[0]).toMatchObject({ decision: "changes_requested", sentIds: ["F2"] })
+		})
+
+		it("does nothing for Fix selected when no point is selected", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			await service.select(task as any, reviewTs, [])
+			await service.decide(task as any, reviewTs, "changes_requested")
+			expect(task.handleWebviewAskResponse).not.toHaveBeenCalled()
+			expect(reviewOf(task)[0].decision).toBeUndefined()
+		})
+
+		it("Accept as is records the decision and removes the comment threads", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			const clear = vi.spyOn(service.comments, "clear")
+			await service.decide(task as any, reviewTs, "approve")
+			expect(reviewOf(task)[0].decision).toBe("approve")
+			expect(clear).toHaveBeenCalled()
+			expect(task.handleWebviewAskResponse).not.toHaveBeenCalled()
+		})
+
+		it("skips the ruling when the task model agrees with all points", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.roles.author = [respond([{ id: "F1", position: "agree", argument: "Yes." }])]
+			await service.discuss(task as any, reviewTs)
+
+			const record = reviewOf(task)[0]
+			expect(record.deliberation).toMatchObject({ status: "done", rulings: [] })
+			expect(record.deliberation!.responses).toHaveLength(3)
+			expect(handlerMock.calls.map((call) => call.role)).toEqual(["review", "author"])
+			expect(getSelection(record)).toEqual(["F1", "F2", "F3"])
+			// The discussion cost adds to the review.
+			expect(record.requests).toBe(2)
+		})
+
+		it("selects the disputed points that stand, and not the withdrawn ones", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.roles.author = [
+				respond([
+					{ id: "F1", position: "disagree", argument: "a.ts:1 shows the path is right." },
+					{ id: "F3", position: "disagree", argument: "The caller checks null." },
+				]),
+			]
+			handlerMock.roles.ruling = [
+				rule([
+					{ id: "F1", ruling: "withdrawn", reason: "Read a.ts:1. The path is right." },
+					{ id: "F3", ruling: "stands", reason: "Another caller passes null." },
+				]),
+			]
+			await service.discuss(task as any, reviewTs)
+			const record = reviewOf(task)[0]
+			expect(record.deliberation!.status).toBe("done")
+			expect(getSelection(record)).toEqual(["F2", "F3"])
+		})
+
+		it("Retry after a failed ruling does not ask the task model again", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.roles.author = [respond([{ id: "F1", position: "disagree", argument: "It is right." }])]
+			handlerMock.roles.ruling = [[{ type: "text", text: "no tool" }]]
+			await service.discuss(task as any, reviewTs)
+			expect(reviewOf(task)[0].deliberation!.status).toBe("failed")
+
+			handlerMock.calls = []
+			handlerMock.roles.ruling = [rule([{ id: "F1", ruling: "stands", reason: "Still wrong." }])]
+			await service.retry(task as any, reviewTs)
+			expect(handlerMock.calls.map((call) => call.role)).toEqual(["ruling"])
+			expect(reviewOf(task)[0].deliberation).toMatchObject({ status: "done" })
+		})
+
+		it("stops the discussion when the completion prompt gets an answer", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.roles.author = [[{ type: "tool_call", id: "l", name: "list_files", arguments: '{"path":"."}' }]]
+			const running = service.discuss(task as any, reviewTs)
+			task.pendingAskTs = undefined
+			await running
+			expect(reviewOf(task)[0].deliberation!.status).toBe("cancelled")
+		})
+
+		it("rules with the model that did the review, also after the default reviewer changed", async () => {
+			lmMock.models = [
+				{ vendor: "copilot", family: "claude-opus-5.5", id: "claude-opus-5.5", name: "Claude Opus 5.5" },
+				{ vendor: "copilot", family: "gpt-6-astra", id: "gpt-6-astra", name: "GPT-6 Astra" },
+				{ vendor: "copilot", family: "gpt-6-luna", id: "gpt-6-luna", name: "GPT-6 Luna" },
+			]
+			handlerMock.roles.review = [submit("changes_requested", findings)]
+			const task = createTask()
+			task.apiConfiguration = {
+				apiProvider: "vscode-lm",
+				vsCodeLmModelSelector: { vendor: "copilot", family: "claude-opus-5.5" },
+			} as any
+			const service = createService()
+			await service.start(task as any, 2)
+			expect(reviewOf(task)[0].reviewer).toMatchObject({ family: "gpt-6-astra", id: "gpt-6-astra" })
+
+			vscodeMock.workspace.getConfiguration = () => ({ get: () => "gpt-6-luna" }) as any
+			handlerMock.roles.author = [respond([{ id: "F1", position: "disagree", argument: "No." }])]
+			handlerMock.roles.ruling = [rule([{ id: "F1", ruling: "stands", reason: "Yes." }])]
+			await service.discuss(task as any, task.clineMessages.at(-1)!.ts)
+			const ruling = handlerMock.calls.find((call) => call.role === "ruling")
+			expect(ruling?.family).toBe("gpt-6-astra")
+			lmMock.models = []
+			vscodeMock.workspace.getConfiguration = () =>
+				({ get: (_key: string, fallback: unknown) => fallback }) as any
+		})
+	})
+
+	it("fails the discussion when the exact reviewer model is not available", async () => {
+		lmMock.models = [
+			{ vendor: "copilot", family: "claude-opus-5.5", id: "claude-opus-5.5", name: "Claude Opus 5.5" },
+			{ vendor: "copilot", family: "gpt-6-astra", id: "gpt-6-astra", name: "GPT-6 Astra" },
+		]
+		handlerMock.roles.review = [
+			submit("changes_requested", [{ severity: "blocking", file: "a.ts", title: "Bug", detail: "Wrong." }]),
+		]
+		const task = createTask()
+		task.apiConfiguration = {
+			apiProvider: "vscode-lm",
+			vsCodeLmModelSelector: { vendor: "copilot", family: "claude-opus-5.5" },
+		} as any
+		const service = createService()
+		await service.start(task as any, 2)
+
+		// The same family is still there, but with a different model ID.
+		lmMock.models[1] = { vendor: "copilot", family: "gpt-6-astra", id: "gpt-6-astra-2", name: "GPT-6 Astra 2" }
+		handlerMock.roles.author = [
+			[
+				{
+					type: "tool_call",
+					id: "a1",
+					name: "submit_response",
+					arguments: JSON.stringify({ responses: [{ id: "F1", position: "disagree", argument: "No." }] }),
+				},
+			],
+		]
+		await service.discuss(task as any, task.clineMessages.at(-1)!.ts)
+		const deliberation = reviewOf(task)[0].deliberation!
+		expect(deliberation.status).toBe("failed")
+		expect(deliberation.error).toContain("is not available")
+		expect(handlerMock.calls.some((call) => call.role === "ruling")).toBe(false)
+		lmMock.models = []
+	})
+
+	it("gives no link and no thread to a finding outside the workspace, and does not read it", async () => {
+		const fsp = await import("fs/promises")
+		const os = await import("os")
+		const root = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), "review-findings-")))
+		const workspaceDir = path.join(root, "workspace")
+		await fsp.mkdir(workspaceDir)
+		await fsp.writeFile(path.join(workspaceDir, "a.ts"), "one\ntwo\n")
+		await fsp.writeFile(path.join(root, "secret.txt"), "secret\n")
+		await fsp.symlink(path.join(root, "secret.txt"), path.join(workspaceDir, "link.txt"))
+		try {
+			const finding = (file: string) => ({ severity: "blocking", file, line: 1, title: file, detail: "" })
+			handlerMock.roles.review = [
+				submit("changes_requested", [
+					finding("a.ts"),
+					finding("../secret.txt"),
+					finding(path.join(root, "secret.txt")),
+					finding("link.txt"),
+				]),
+			]
+			const task = createTask()
+			task.cwd = workspaceDir
+			await createService().start(task as any, 2)
+
+			const linkable = reviewOf(task)[0].review!.findings.map((item) => item.linkable)
+			expect(linkable).toEqual([true, false, false, false])
+			expect(vscodeMock.threads).toHaveLength(1)
+			expect(vscodeMock.threads[0].uri.fsPath).toBe(path.join(workspaceDir, "a.ts"))
+		} finally {
+			await fsp.rm(root, { recursive: true, force: true })
+		}
 	})
 
 	it("counts only completed reviews and finds the diff start", () => {

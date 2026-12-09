@@ -14,8 +14,8 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@src/components/ui", () => ({
-	Button: ({ children, onClick, ...rest }: any) => (
-		<button onClick={onClick} data-testid={rest["data-testid"]}>
+	Button: ({ children, onClick, disabled, ...rest }: any) => (
+		<button onClick={onClick} disabled={disabled} data-testid={rest["data-testid"]}>
 			{children}
 		</button>
 	),
@@ -125,18 +125,29 @@ describe("TaskReviewButton", () => {
 			expect(menu.querySelectorAll(".codicon-warning")).toHaveLength(2)
 		})
 
-		it("starts the review with the model from the menu", () => {
+		it("selects the reviewer from the menu without starting a review", () => {
 			render(<TaskReviewButton sayTs={1} />)
 			sendModels()
 			fireEvent.click(screen.getByText("claude-sonnet-5"))
-			expect(mockPostMessage).toHaveBeenCalledWith({
+			expect(mockPostMessage).toHaveBeenLastCalledWith({
 				type: "taskReview",
-				reviewAction: "start",
-				messageTs: 2,
+				reviewAction: "selectReviewer",
 				text: "claude-sonnet-5",
 			})
 			fireEvent.click(screen.getByText("chat:taskReview.picker.automatic"))
-			expect(mockPostMessage).toHaveBeenLastCalledWith(expect.objectContaining({ text: "otherFamily" }))
+			expect(mockPostMessage).toHaveBeenLastCalledWith({
+				type: "taskReview",
+				reviewAction: "selectReviewer",
+				text: "otherFamily",
+			})
+			expect(mockPostMessage).not.toHaveBeenCalledWith(expect.objectContaining({ reviewAction: "start" }))
+
+			fireEvent.click(screen.getByText("chat:taskReview.button.review"))
+			expect(mockPostMessage).toHaveBeenLastCalledWith({
+				type: "taskReview",
+				reviewAction: "start",
+				messageTs: 2,
+			})
 		})
 
 		it("shows the saved reviewer on the button", () => {
@@ -190,21 +201,102 @@ describe("TaskReviewCard", () => {
 		mockPostMessage.mockClear()
 	})
 
-	it("shows the verdict, the claims and the findings, and sends the decision", () => {
+	it("shows the points with checkboxes, and sends the selection and the decision", () => {
 		const message = reviewMessage(doneReview)
 		mockState.clineMessages = [summary, ask, message]
 		render(<TaskReviewCard message={message} />)
 
 		expect(screen.getByText("chat:taskReview.verdict.changes_requested")).toBeInTheDocument()
-		expect(screen.getByText("Deleted .pytest_cache/")).toBeInTheDocument()
+		expect(
+			screen.getByText(/chat:taskReview.claimStatus.not_supported: Deleted \.pytest_cache\//),
+		).toBeInTheDocument()
 		expect(screen.getByText("a.ts:3")).toBeInTheDocument()
 
-		fireEvent.click(screen.getByText("chat:taskReview.requestChanges"))
-		expect(mockPostMessage).toHaveBeenCalledWith({
+		// The blocking finding F1 and the failed claim C1 are selected first.
+		const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[]
+		expect(boxes.map((box) => box.checked)).toEqual([true, true])
+		fireEvent.click(boxes[1])
+		expect(mockPostMessage).toHaveBeenLastCalledWith({
+			type: "taskReview",
+			reviewAction: "select",
+			messageTs: 3,
+			values: { ids: ["F1"] },
+		})
+
+		fireEvent.click(screen.getByText("chat:taskReview.fixSelected"))
+		expect(mockPostMessage).toHaveBeenLastCalledWith({
 			type: "taskReview",
 			reviewAction: "requestChanges",
 			messageTs: 3,
 		})
+		fireEvent.click(screen.getByText("chat:taskReview.discuss"))
+		expect(mockPostMessage).toHaveBeenLastCalledWith({ type: "taskReview", reviewAction: "discuss", messageTs: 3 })
+	})
+
+	it("disables Fix selected when no point is selected, and hides Discuss without points", () => {
+		const none = reviewMessage({ ...doneReview, selected: [] })
+		mockState.clineMessages = [summary, ask, none]
+		const { rerender } = render(<TaskReviewCard message={none} />)
+		expect(screen.getByText("chat:taskReview.fixSelected").closest("button")).toBeDisabled()
+
+		const clean = reviewMessage({
+			status: "done",
+			review: { verdict: "approve", summary: "Good.", claims: [], findings: [] },
+		})
+		mockState.clineMessages = [summary, ask, clean]
+		rerender(<TaskReviewCard message={clean} />)
+		expect(screen.queryByText("chat:taskReview.discuss")).toBeNull()
+		expect(screen.getByText("chat:taskReview.accept")).toBeInTheDocument()
+	})
+
+	it("locks the selection during a discussion and offers Stop", () => {
+		const message = reviewMessage({
+			...doneReview,
+			deliberation: {
+				status: "running",
+				progress: "The task model answers the review",
+				responses: [],
+				rulings: [],
+			},
+		})
+		mockState.clineMessages = [summary, ask, message]
+		render(<TaskReviewCard message={message} />)
+		for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled()
+		expect(screen.queryByText("chat:taskReview.fixSelected")).toBeNull()
+		fireEvent.click(screen.getByText("chat:taskReview.discussion.stop"))
+		expect(mockPostMessage).toHaveBeenLastCalledWith({ type: "taskReview", reviewAction: "stop", messageTs: 3 })
+	})
+
+	it("shows the answer of the task model and the ruling of the reviewer", () => {
+		const message = reviewMessage({
+			...doneReview,
+			deliberation: {
+				status: "done",
+				author: "claude-opus-5.5",
+				responses: [
+					{ id: "F1", position: "disagree", argument: "a.ts:1 shows it is right." },
+					{ id: "C1", position: "agree", argument: "I will delete it." },
+				],
+				rulings: [{ id: "F1", ruling: "withdrawn", reason: "Read a.ts:1." }],
+			},
+		})
+		mockState.clineMessages = [summary, ask, message]
+		render(<TaskReviewCard message={message} />)
+		expect(screen.getByText("a.ts:1 shows it is right.")).toBeInTheDocument()
+		expect(screen.getByText("Read a.ts:1.")).toBeInTheDocument()
+		// F1 was withdrawn, so only C1 is selected. Discuss is not offered again.
+		const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[]
+		expect(boxes.map((box) => box.checked)).toEqual([false, true])
+		expect(screen.queryByText("chat:taskReview.discuss")).toBeNull()
+	})
+
+	it("shows a clear result for Accept as is, with Start New Task", () => {
+		const message = reviewMessage({ ...doneReview, decision: "approve" })
+		mockState.clineMessages = [summary, ask, message]
+		render(<TaskReviewCard message={message} />)
+		expect(screen.getByText("chat:taskReview.decided.approve")).toBeInTheDocument()
+		fireEvent.click(screen.getByText("chat:startNewTask.title"))
+		expect(mockPostMessage).toHaveBeenLastCalledWith({ type: "clearTask" })
 	})
 
 	it("disables the decision after the task continued", () => {
@@ -212,7 +304,7 @@ describe("TaskReviewCard", () => {
 		const feedback: ClineMessage = { ts: 9, type: "say", say: "user_feedback", text: "go on" }
 		mockState.clineMessages = [summary, ask, message, feedback]
 		render(<TaskReviewCard message={message} />)
-		expect(screen.queryByText("chat:taskReview.approve")).toBeNull()
+		expect(screen.queryByText("chat:taskReview.accept")).toBeNull()
 		expect(screen.getByText("chat:taskReview.stale")).toBeInTheDocument()
 	})
 

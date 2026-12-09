@@ -5,8 +5,11 @@ import * as vscode from "vscode"
 import {
 	type ClineMessage,
 	type ProviderSettings,
+	type TaskReviewDeliberation,
 	getApiProtocol,
 	getModelId,
+	getReviewPoints,
+	getSelection,
 	isRetiredProvider,
 } from "@kit-pilot/types"
 
@@ -24,10 +27,29 @@ import {
 	getCompletionClaims,
 	getTaskRequest,
 } from "./inputs"
-import { buildChangeRequest, buildReviewerMessage, formatReviewText } from "./prompt"
-import { checkFindings } from "./reviewerTools"
+import {
+	AUTHOR_SYSTEM_PROMPT,
+	AUTHOR_TOOLS,
+	RULING_SYSTEM_PROMPT,
+	RULING_TOOLS,
+	buildAuthorMessage,
+	buildFixRequest,
+	buildRulingMessage,
+	parseSubmitResponse,
+	parseSubmitRulings,
+} from "./deliberation"
+import { buildReviewerMessage, formatReviewText } from "./prompt"
+import { checkFindings, isInside, resolveInWorkspace } from "./reviewerTools"
 import { clearReviewComments, findingUri, getReviewComments } from "./reviewComments"
-import { runReviewer, type RequestUsage, type ReviewerWorkspace } from "./runReviewer"
+import {
+	runAgent,
+	runReviewer,
+	type RequestUsage,
+	type ReviewerHandler,
+	type ReviewerWorkspace,
+	type RunAgentOptions,
+	type RunAgentResult,
+} from "./runReviewer"
 import { type CandidateModel, selectReviewer } from "./selectReviewer"
 import { getTaskReviewMode, getTaskReviewModelSetting } from "./settings"
 import { MAX_COMPLETED_REVIEWS, type TaskReviewFinding, type TaskReviewRecord, type TaskReviewVerdict } from "./types"
@@ -314,8 +336,49 @@ export class TaskReviewService implements vscode.Disposable {
 		return {
 			handler: buildApiHandler(settings),
 			settings,
-			info: { family: selected.family, name: selected.name, sameAsWorking: selected.sameAsWorking },
+			info: {
+				family: selected.family,
+				name: selected.name,
+				sameAsWorking: selected.sameAsWorking,
+				vendor: chosen?.vendor ?? selected.vendor,
+				id: chosen?.id,
+			},
 		}
+	}
+
+	/**
+	 * Saves the review-start checkpoint and sets the diff range on the record,
+	 * then builds the inputs.
+	 */
+	/**
+	 * The handler of the model that did the review. The discussion uses the
+	 * same model, also if the user selected a different default reviewer later.
+	 */
+	private async createSameReviewer(
+		task: Task,
+		reviewer: NonNullable<TaskReviewRecord["reviewer"]>,
+	): Promise<{ handler: ApiHandler; settings: ProviderSettings }> {
+		const { buildApiHandler } = await import("../../api")
+		const working = task.apiConfiguration
+		if (working.apiProvider !== "vscode-lm") return { handler: buildApiHandler(working), settings: working }
+
+		const { getVsCodeLmModels } = await import("../../api/providers/vscode-lm")
+		const models = await getVsCodeLmModels()
+		// A review from 0.2.17 or 0.2.18 has no model ID. Only then a match by family is permitted.
+		const sameVendor = (item: { vendor: string }) => !reviewer.vendor || item.vendor === reviewer.vendor
+		const model = reviewer.id
+			? models.find((item) => item.id === reviewer.id && sameVendor(item))
+			: models.find((item) => item.family === reviewer.family && sameVendor(item))
+		if (!model) {
+			throw new Error(
+				`The reviewer model ${reviewer.name} is not available. Start a new review to use a different model.`,
+			)
+		}
+		const settings: ProviderSettings = {
+			...working,
+			vsCodeLmModelSelector: { vendor: model.vendor, family: model.family, id: model.id },
+		}
+		return { handler: buildApiHandler(settings), settings }
 	}
 
 	private async collectInputs(
@@ -323,38 +386,48 @@ export class TaskReviewService implements vscode.Disposable {
 		record: TaskReviewRecord,
 		priorRecords: TaskReviewRecord[],
 	): Promise<string> {
-		const history = task.apiConversationHistory as unknown as HistoryMessage[]
-		const todos = (task.todoList ?? []).map((todo) => `- [${todo.status}] ${todo.content}`).join("\n")
-
 		const start = getDiffStart(priorRecords)
-		const sinceLastReview = priorRecords.some((prior) => prior.decision === "changes_requested")
-		let diff = ""
-		let noDiff = true
-		let diffTruncated = false
+		record.noDiff = true
+		record.fromHash = undefined
 
 		const service = task.enableCheckpoints ? await getCheckpointService(task) : undefined
 		if (service) {
-			// The next review after Request changes starts its diff here.
+			// The next review after Fix selected starts its diff here.
 			const saved = await task.checkpointSave(true, true)
 			record.startHash = saved && typeof saved === "object" && saved.commit ? saved.commit : undefined
-
 			if (!start.missing) {
 				record.fromHash = start.from
-				const changes = await service.getDiff({ from: start.from })
-				const diffChanges: DiffChange[] = []
-				for (const change of changes) {
-					diffChanges.push({
-						relative: change.paths.relative,
-						before: change.content.before ?? "",
-						after: change.content.after ?? "",
-						exists: await fileExists(change.paths.absolute),
-					})
-				}
-				const formatted = formatDiff(diffChanges)
-				diff = formatted.text
-				diffTruncated = formatted.truncated
-				noDiff = false
+				record.noDiff = false
 			}
+		}
+		const sinceLastReview = priorRecords.some((prior) => prior.decision === "changes_requested")
+		return this.buildInputs(task, record, sinceLastReview)
+	}
+
+	/** The inputs of the review, with the diff range of the record. The discussion uses them again. */
+	private async buildInputs(task: Task, record: TaskReviewRecord, sinceLastReview: boolean): Promise<string> {
+		const history = task.apiConversationHistory as unknown as HistoryMessage[]
+		const todos = (task.todoList ?? []).map((todo) => `- [${todo.status}] ${todo.content}`).join("\n")
+
+		let diff = ""
+		let noDiff = true
+		let diffTruncated = false
+		const service = !record.noDiff && task.enableCheckpoints ? await getCheckpointService(task) : undefined
+		if (service) {
+			const changes = await service.getDiff({ from: record.fromHash })
+			const diffChanges: DiffChange[] = []
+			for (const change of changes) {
+				diffChanges.push({
+					relative: change.paths.relative,
+					before: change.content.before ?? "",
+					after: change.content.after ?? "",
+					exists: await fileExists(change.paths.absolute),
+				})
+			}
+			const formatted = formatDiff(diffChanges)
+			diff = formatted.text
+			diffTruncated = formatted.truncated
+			noDiff = false
 		}
 		record.noDiff = noDiff
 		record.diffTruncated = diffTruncated
@@ -423,13 +496,21 @@ export class TaskReviewService implements vscode.Disposable {
 
 	private async checkFindings(cwd: string, findings: TaskReviewFinding[]): Promise<TaskReviewFinding[]> {
 		const lineCounts = new Map<string, number | undefined>()
+		const realRoot = await fs.realpath(cwd).catch(() => undefined)
 		for (const finding of findings) {
 			if (lineCounts.has(finding.file)) continue
+			lineCounts.set(finding.file, undefined)
+			// The model gives the path. A path outside the workspace gets no link
+			// and no comment thread, and KitPilot does not read it.
+			const absolute = resolveInWorkspace(cwd, finding.file)
+			if (!absolute || !realRoot) continue
 			try {
-				const content = await fs.readFile(path.resolve(cwd, finding.file), "utf8")
+				const real = await fs.realpath(absolute)
+				if (!isInside(realRoot, real)) continue
+				const content = await fs.readFile(real, "utf8")
 				lineCounts.set(finding.file, content.split(/\r?\n/).length)
 			} catch {
-				lineCounts.set(finding.file, undefined)
+				// The file does not exist.
 			}
 		}
 		return checkFindings(findings, (file) => lineCounts.get(file))
@@ -439,24 +520,69 @@ export class TaskReviewService implements vscode.Disposable {
 		return reviewMessages(task).find(({ message }) => message.ts === reviewTs)
 	}
 
-	/** Retry a failed review. It updates the same message. */
+	/** Retry a failed review or a failed discussion. It updates the same message. */
 	async retry(task: Task, reviewTs: number): Promise<void> {
 		const found = this.find(task, reviewTs)
 		if (found?.record.status === "failed") await this.start(task, found.record.askTs)
+		else if (found?.record.status === "done" && found.record.deliberation?.status === "failed") {
+			await this.discuss(task, reviewTs)
+		}
 	}
 
-	/** Approve, Request changes or Reject. Each one acts only while the reviewed completion prompt waits. */
+	/** Stops a running review or discussion of the task. */
+	stop(task: Task): void {
+		const state = this.running.get(task.taskId)
+		if (state) state.cancelled = true
+	}
+
+	/** True while the user can act on the review: it is done, not decided, and its completion prompt waits. */
+	private canAct(task: Task, record: TaskReviewRecord): boolean {
+		return (
+			record.status === "done" &&
+			!!record.review &&
+			!record.decision &&
+			!record.stale &&
+			record.deliberation?.status !== "running" &&
+			task.isAskPending(record.askTs)
+		)
+	}
+
+	private async markStale(task: Task, message: ClineMessage, record: TaskReviewRecord): Promise<void> {
+		record.stale = true
+		message.text = JSON.stringify(record)
+		await task.updateReviewMessage(message)
+	}
+
+	/** Stores the points that the user selected. It does not call a model. */
+	async select(task: Task, reviewTs: number, ids: unknown): Promise<void> {
+		const found = this.find(task, reviewTs)
+		if (!found?.record.review || !Array.isArray(ids)) return
+		const { message, record } = found
+		if (!this.canAct(task, record)) return
+		const known = getReviewPoints(record.review!).map((point) => point.id)
+		record.selected = known.filter((id) => ids.includes(id))
+		message.text = JSON.stringify(record)
+		await task.updateReviewMessage(message)
+	}
+
+	/**
+	 * Accept as is (`approve`), Fix selected (`changes_requested`) or Reject.
+	 * Each one acts only while the reviewed completion prompt waits.
+	 */
 	async decide(task: Task, reviewTs: number, decision: TaskReviewVerdict): Promise<void> {
 		const found = this.find(task, reviewTs)
 		if (!found || found.record.status !== "done" || !found.record.review || found.record.decision) return
 		const { message, record } = found
+		if (record.deliberation?.status === "running") return
 
 		if (!task.isAskPending(record.askTs)) {
-			record.stale = true
-			message.text = JSON.stringify(record)
-			await task.updateReviewMessage(message)
+			await this.markStale(task, message, record)
 			return
 		}
+
+		const points = getReviewPoints(record.review!)
+		const selected = getSelection(record)
+		if (decision === "changes_requested" && selected.length === 0) return
 
 		if (decision === "reject") {
 			const restored = await this.restoreTaskStart(task, record.askTs)
@@ -469,14 +595,175 @@ export class TaskReviewService implements vscode.Disposable {
 			record.stale = true
 		} else {
 			record.decision = decision
+			if (decision === "changes_requested") record.sentIds = selected
 		}
 		message.text = JSON.stringify(record)
 		await task.updateReviewMessage(message)
 
-		if (decision === "changes_requested" && record.decision === "changes_requested") {
-			this.comments.clear()
-			task.handleWebviewAskResponse("messageResponse", buildChangeRequest(record.review!))
+		if (record.decision) this.comments.clear()
+		if (record.decision === "changes_requested") {
+			task.handleWebviewAskResponse(
+				"messageResponse",
+				buildFixRequest(record.review!, points, selected, record.deliberation),
+			)
 		}
+	}
+
+	/**
+	 * One round of discussion: the task model answers each point, then the
+	 * reviewer rules on each disputed point.
+	 */
+	async discuss(task: Task, reviewTs: number): Promise<void> {
+		const found = this.find(task, reviewTs)
+		if (!found?.record.review || this.running.has(task.taskId)) return
+		const { message, record } = found
+		if (!this.canAct(task, record) || record.deliberation?.status === "done") return
+
+		const state = { cancelled: false }
+		this.running.set(task.taskId, state)
+		// Retry after a failed step 2 keeps the answers of step 1, so they are not paid for again.
+		const previous = record.deliberation?.status === "failed" ? record.deliberation : undefined
+		const deliberation: TaskReviewDeliberation = {
+			status: "running",
+			progress: "Preparing the discussion",
+			author: previous?.author,
+			responses: previous?.responses ?? [],
+			rulings: [],
+		}
+		record.deliberation = deliberation
+
+		const save = async () => {
+			message.text = JSON.stringify(record)
+			try {
+				await task.updateReviewMessage(message)
+			} catch (error) {
+				this.host.log(`[TaskReviewService] could not save the discussion: ${String(error)}`)
+			}
+		}
+		const isCancelled = () => {
+			if (!task.isAskPending(record.askTs)) state.cancelled = true
+			return state.cancelled
+		}
+		const finish = (status: TaskReviewDeliberation["status"], error?: string) => {
+			deliberation.status = status
+			deliberation.progress = undefined
+			deliberation.error = error
+		}
+
+		try {
+			await save()
+			const review = record.review!
+			const points = getReviewPoints(review)
+			const pointIds = points.map((point) => point.id)
+			if (points.length === 0) return finish("failed", "The review has no points to discuss.")
+			// A copy: the discussion must not change the diff range of the review.
+			const inputs = await this.buildInputs(task, { ...record }, record.fromHash !== undefined)
+
+			// Step 1: the task model answers.
+			if (deliberation.responses.length === 0) {
+				const { buildApiHandler } = await import("../../api")
+				const authorSettings = task.apiConfiguration
+				const author = buildApiHandler(authorSettings)
+				deliberation.author = authorSettings.vsCodeLmModelSelector?.family ?? author.getModel().id
+				deliberation.progress = "The task model answers the review"
+				await save()
+
+				const answer = await this.runStep(task, record, author, authorSettings, save, isCancelled, {
+					systemPrompt: AUTHOR_SYSTEM_PROMPT,
+					tools: AUTHOR_TOOLS,
+					submit: { name: "submit_response", parse: (args) => parseSubmitResponse(args, pointIds) },
+					noSubmitError: "The task model did not answer",
+					firstMessage: buildAuthorMessage(inputs, review, points),
+				})
+				if (answer.outcome !== "done") return finish(...this.stepFailure(answer, isCancelled))
+				deliberation.responses = answer.value
+			}
+
+			// Step 2: the reviewer rules on the disputed points.
+			const disputed = deliberation.responses.filter((response) => response.position === "disagree")
+			if (disputed.length > 0) {
+				if (!record.reviewer) throw new Error("The review has no reviewer model.")
+				const reviewer = await this.createSameReviewer(task, record.reviewer)
+				deliberation.progress = "The reviewer rules on the disputed points"
+				await save()
+				const disputedIds = disputed.map((response) => response.id)
+				const ruling = await this.runStep(
+					task,
+					record,
+					reviewer.handler,
+					reviewer.settings,
+					save,
+					isCancelled,
+					{
+						systemPrompt: RULING_SYSTEM_PROMPT,
+						tools: RULING_TOOLS,
+						submit: { name: "submit_rulings", parse: (args) => parseSubmitRulings(args, disputedIds) },
+						noSubmitError: "The reviewer did not rule",
+						firstMessage: buildRulingMessage(inputs, review, points, disputed),
+					},
+				)
+				if (ruling.outcome !== "done") return finish(...this.stepFailure(ruling, isCancelled))
+				deliberation.rulings = ruling.value
+			}
+
+			finish(isCancelled() ? "cancelled" : "done")
+			// The selection follows the result of the discussion.
+			if (deliberation.status === "done") record.selected = undefined
+		} catch (error) {
+			finish("failed", error instanceof Error ? error.message : String(error))
+		} finally {
+			this.running.delete(task.taskId)
+			await save()
+		}
+	}
+
+	private stepFailure(
+		result: Exclude<RunAgentResult<unknown>, { outcome: "done" }>,
+		isCancelled: () => boolean,
+	): [TaskReviewDeliberation["status"], string?] {
+		if (isCancelled() || (result.outcome === "stopped" && result.reason === CANCELLED)) return ["cancelled"]
+		if (result.outcome === "stopped") {
+			return [
+				"failed",
+				"The discussion stopped because the spending limit is reached. Increase the limit, then select Retry.",
+			]
+		}
+		return ["failed", result.error]
+	}
+
+	/** Runs one model loop with the cost limit, the cancellation and the usage of the review. */
+	private runStep<T>(
+		task: Task,
+		record: TaskReviewRecord,
+		handler: ApiHandler,
+		settings: ProviderSettings,
+		save: () => Promise<void>,
+		isCancelled: () => boolean,
+		options: Pick<RunAgentOptions<T>, "systemPrompt" | "tools" | "submit" | "noSubmitError" | "firstMessage">,
+	): Promise<RunAgentResult<T>> {
+		return runAgent<T>({
+			...options,
+			handler: handler as ReviewerHandler,
+			workspace: this.createWorkspace(task),
+			taskId: task.taskId,
+			shouldStop: async () => {
+				if (isCancelled()) return CANCELLED
+				if (await this.isCostLimitReached(task)) return COST_LIMIT
+				return undefined
+			},
+			isCancelled,
+			onUsage: (usage) => {
+				record.requests += 1
+				record.tokensIn += usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+				record.tokensOut += usage.outputTokens
+				record.cost += this.calculateCost(handler, settings, usage)
+				void save()
+			},
+			onProgress: (progress) => {
+				if (record.deliberation?.status === "running") record.deliberation.progress = progress
+				void save()
+			},
+		})
 	}
 
 	/**

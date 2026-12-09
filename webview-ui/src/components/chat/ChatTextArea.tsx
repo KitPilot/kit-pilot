@@ -1275,6 +1275,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 													isInterrupting && "opacity-60 cursor-default",
 													prominent &&
 														"bg-vscode-button-background hover:bg-vscode-button-background",
+													!prominent &&
+														!isInterrupting &&
+														(isEditMode || hasInputContent) &&
+														"kitpilot-send-ready",
 												)}>
 												{isInterrupting ? (
 													<Loader2 className="size-4 animate-spin" />
