@@ -746,9 +746,11 @@ input[cmdk-input]:focus {
 	--kitpilot-chatbox-tint: 46%;
 	--kitpilot-chatbox-base: 45%;
 	--kitpilot-chatbox-glow: 42%;
+	/* On the Mac the system font. On Windows and Linux the font of VS Code
+	   ("Segoe WPC", "Segoe UI" on Windows). "Segoe UI Variable" is not used,
+	   because Chromium can show it in a heavier weight. */
 	--kitpilot-ui-font:
-		-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui,
-		sans-serif;
+		-apple-system, BlinkMacSystemFont, "SF Pro Text", var(--vscode-font-family, "Segoe UI"), system-ui, sans-serif;
 }
 
 /* A light theme has a light panel, so the tint and the glow are weaker. */
@@ -972,12 +974,19 @@ body.vscode-high-contrast-light .kitpilot-send-ready {
 	box-shadow: none;
 }
 
+/*
+ * "Reduce transparency" (on Windows, Transparency effects is off) keeps the
+ * colors: the fill has an opaque bottom layer, so the panel does not show
+ * through. Only the dimming changes: it makes the fill darker instead of more
+ * see-through. The controls become solid.
+ */
 @media (prefers-reduced-transparency: reduce) {
 	.kitpilot-chatbox-fill {
-		background: var(--vscode-input-background);
+		transition: filter 400ms ease;
 	}
-	.kitpilot-chatbox-fill__wash {
-		display: none;
+	.kitpilot-chatbox[data-has-text="true"] .kitpilot-chatbox-fill {
+		opacity: 1;
+		filter: brightness(0.7);
 	}
 	.kitpilot-chat-control {
 		background: var(--vscode-input-background);
