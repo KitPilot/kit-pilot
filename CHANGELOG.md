@@ -1,5 +1,12 @@
 # KitPilot Changelog
 
+## 0.2.21
+
+### Fixed
+
+- **The chat box now keeps its colors on Windows when Transparency effects is off.** Before, with this Windows setting off, the box was dark and only the border had color. Now the box shows its blue-to-green fill. While you type, the fill becomes 30% darker.
+- **The chat box text on Windows now uses the font of VS Code.** Before, the text could look bold, because KitPilot used the Segoe UI Variable font. Now it uses Segoe UI, as the rest of VS Code does. The Mac keeps the system font.
+
 ## 0.2.20
 
 ### Fixed
