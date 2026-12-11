@@ -165,9 +165,9 @@ export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 		<div className="flex items-center mt-2 ml-6">
 			<StandardTooltip content={t("chat:taskReview.button.tooltip")}>
 				<Button
-					variant="secondary"
+					variant="ghost"
 					size="sm"
-					className={candidates.length > 0 ? "rounded-r-none" : undefined}
+					className={cn("kitpilot-glass-button", candidates.length > 0 && "kitpilot-glass-left")}
 					onClick={() => start()}>
 					<span className="codicon codicon-checklist mr-1" />
 					{again ? t("chat:taskReview.button.again") : t("chat:taskReview.button.review")}
@@ -179,9 +179,9 @@ export const TaskReviewButton = memo(({ sayTs }: { sayTs: number }) => {
 					<StandardTooltip content={t("chat:taskReview.picker.tooltip")}>
 						<PopoverTrigger asChild>
 							<Button
-								variant="secondary"
+								variant="ghost"
 								size="sm"
-								className="rounded-l-none border-l border-vscode-editor-background px-1"
+								className="kitpilot-glass-button kitpilot-glass-right px-1.5"
 								aria-label={t("chat:taskReview.picker.tooltip")}
 								data-testid="task-review-picker">
 								<span className="codicon codicon-chevron-down" />

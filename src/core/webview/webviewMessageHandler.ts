@@ -679,6 +679,10 @@ export const webviewMessageHandler = async (provider: ClineProvider, message: We
 					?.handleWebviewAskResponse(message.askResponse!, resolved.text, resolved.images)
 			}
 			break
+		case "requestClineMessages":
+			// The webview found a gap in the messages. Send the full list once.
+			await provider.postStateToWebviewWithoutTaskHistory()
+			break
 		case "taskReview": {
 			// The reviewer menu saves the default reviewer. It does not start a review.
 			if (message.reviewAction === "selectReviewer") {

@@ -1,5 +1,18 @@
 # KitPilot Changelog
 
+## 0.2.22
+
+### Fixed
+
+- **The KitPilot panel no longer freezes or turns grey in long tasks.** Before, each new chat message sent the full list of messages to the panel again. In a long task, for example one that reads many logs, each update was megabytes, and the panel stopped. Now KitPilot sends only the new or changed messages.
+
+### Changed
+
+- **All KitPilot text now uses the Inter font.** Inter is bundled with KitPilot, so the text looks the same on macOS, Windows and Linux. Inter replaces the Segoe UI font that 0.2.21 used for the chat box on Windows. Code keeps your editor font.
+- **The settings page has a new layout.** The navigation shows an icon with its label under it, and the selected item has a highlighted box. Each group of settings is a see-through card with rounded corners, and thin lines separate the settings.
+- **The chat box is 30% less bright.** Its fill and glow are 30% weaker, and the border keeps its color.
+- **The Review button now looks like a button.** It is a see-through pill with a teal border, so it is clear that you can select it.
+
 ## 0.2.21
 
 ### Fixed

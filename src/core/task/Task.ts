@@ -189,6 +189,9 @@ export function buildFirstUserMessageText(task: string | undefined, workspaceCon
 	return workspaceContext ? `${userMessage}\n\n${workspaceContext.trimEnd()}` : userMessage
 }
 
+/** The number of recent chat messages that the webview gets again after a model response. */
+const RECENT_MESSAGES_TO_SYNC = 30
+
 export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	readonly taskId: string
 	readonly rootTaskId?: string
@@ -485,7 +488,8 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		this.messageQueueStateChangedHandler = () => {
 			this.emit(KitPilotEventName.TaskUserMessage, this.taskId)
 			this.emit(KitPilotEventName.QueuedMessagesUpdated, this.taskId, this.messageQueueService.messages)
-			this.providerRef.deref()?.postStateToWebviewWithoutTaskHistory()
+			// The queue is in the state. The chat messages did not change.
+			this.providerRef.deref()?.postStateToWebviewWithoutClineMessages()
 		}
 
 		this.messageQueueService.on("stateChanged", this.messageQueueStateChangedHandler)
@@ -1057,9 +1061,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	private async addToClineMessages(message: ClineMessage) {
 		this.clineMessages.push(message)
 		const provider = this.providerRef.deref()
-		// Avoid resending large, mostly-static fields (notably taskHistory) on every chat message update.
-		// taskHistory is maintained in-memory in the webview and updated via taskHistoryItemUpdated.
-		await provider?.postStateToWebviewWithoutTaskHistory()
+		// Send only the new message, not the full list (which froze the
+		// webview in long tasks).
+		await provider?.postClineMessagesTail(this, this.clineMessages.length - 1)
 		this.emit(KitPilotEventName.Message, { action: "created", message })
 		await this.saveClineMessages()
 	}
@@ -1422,6 +1426,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			if (lastFollowUpIndex !== -1) {
 				// Mark this follow-up as answered
 				this.clineMessages[lastFollowUpIndex].isAnswered = true
+				void this.updateClineMessage(this.clineMessages[lastFollowUpIndex])
 				// Save the updated messages
 				this.saveClineMessages().catch((error) => {
 					console.error("Failed to save answered follow-up state:", error)
@@ -2643,7 +2648,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			} satisfies ClineApiReqInfo)
 
 			await this.saveClineMessages()
-			await this.providerRef.deref()?.postStateToWebviewWithoutTaskHistory()
+			await this.providerRef.deref()?.postClineMessagesTail(this, lastApiReqIndex)
 
 			try {
 				let cacheWriteTokens = 0
@@ -3336,7 +3341,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				}
 
 				await this.saveClineMessages()
-				await this.providerRef.deref()?.postStateToWebviewWithoutTaskHistory()
+				// Streaming changes recent messages in place. Send the last
+				// messages, not the full list.
+				await this.providerRef
+					.deref()
+					?.postClineMessagesTail(this, this.clineMessages.length - RECENT_MESSAGES_TO_SYNC)
 
 				// No legacy text-stream tool parser state to reset.
 

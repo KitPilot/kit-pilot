@@ -30,3 +30,6 @@
 !assets/vscode-material-icons/**
 !assets/icons/**
 !assets/images/kit-hero.png
+
+# Include the license of the bundled Inter font (SIL Open Font License 1.1)
+!assets/fonts/Inter-OFL-LICENSE.txt
