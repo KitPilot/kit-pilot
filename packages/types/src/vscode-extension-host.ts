@@ -32,6 +32,7 @@ export interface ExtensionMessage {
 		| "workspaceUpdated"
 		| "invoke"
 		| "messageUpdated"
+		| "clineMessagesTail"
 		| "mcpServers"
 		| "enhancedPrompt"
 		| "commitSearchResults"
@@ -124,6 +125,16 @@ export interface ExtensionMessage {
 		path?: string
 	}>
 	clineMessage?: ClineMessage
+	/**
+	 * For `clineMessagesTail`: the chat messages from `tailStart` to the end,
+	 * the total number of messages, and the sequence number of this push. The
+	 * webview replaces its messages from `tailStart`. This sends only the new or
+	 * changed messages, not the full list on each new message.
+	 */
+	tailMessages?: ClineMessage[]
+	tailStart?: number
+	tailTotal?: number
+	tailSeq?: number
 	routerModels?: RouterModels
 	openAiModels?: string[]
 	ollamaModels?: ModelRecord
@@ -392,6 +403,7 @@ export type EditQueuedMessagePayload = Pick<QueuedMessage, "id" | "text" | "imag
 export interface WebviewMessage {
 	type:
 		| "updateTodoList"
+		| "requestClineMessages"
 		| "taskReview"
 		| "deleteMultipleTasksWithIds"
 		| "currentApiConfigName"

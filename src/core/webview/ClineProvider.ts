@@ -2175,6 +2175,34 @@ export class ClineProvider
 	}
 
 	/**
+	 * Sends the chat messages of a task from `start` to the end, then the
+	 * state without the messages.
+	 *
+	 * Before, each new message sent the state with the full list of messages.
+	 * In a long task, each push was megabytes, and the webview froze or
+	 * crashed (a grey panel). Now a new message sends only itself.
+	 *
+	 * A task that is not the current task sends no messages, because the
+	 * webview shows only the current task.
+	 */
+	async postClineMessagesTail(task: { clineMessages: ClineMessage[] }, start: number): Promise<void> {
+		const current = this.getCurrentTask()
+		if (current && current.clineMessages === task.clineMessages) {
+			const messages = task.clineMessages
+			const from = Math.max(0, Math.min(Math.floor(start), messages.length))
+			this.clineMessagesSeq++
+			await this.postMessageToWebview({
+				type: "clineMessagesTail",
+				tailMessages: messages.slice(from),
+				tailStart: from,
+				tailTotal: messages.length,
+				tailSeq: this.clineMessagesSeq,
+			})
+		}
+		await this.postStateToWebviewWithoutClineMessages()
+	}
+
+	/**
 	 * Like postStateToWebview but intentionally omits both clineMessages and taskHistory.
 	 *
 	 * Rationale:

@@ -135,6 +135,39 @@ export interface ExtensionStateContextType extends ExtensionState {
 
 export const ExtensionStateContext = createContext<ExtensionStateContextType | undefined>(undefined)
 
+let fullMessagesRequested = false
+
+/** Asks the extension once for the full list of messages, after a gap in the tail updates. */
+function requestFullClineMessages() {
+	if (fullMessagesRequested) return
+	fullMessagesRequested = true
+	setTimeout(() => {
+		fullMessagesRequested = false
+		vscode.postMessage({ type: "requestClineMessages" })
+	}, 0)
+}
+
+/**
+ * Applies a `clineMessagesTail` message: the messages from `tailStart` replace
+ * the end of the list. Returns "resync" when the list does not match (a gap),
+ * so the webview asks for the full list. A tail older than the last applied
+ * push is ignored.
+ */
+export function applyClineMessagesTail(
+	prevState: ExtensionState,
+	message: Pick<ExtensionMessage, "tailMessages" | "tailStart" | "tailTotal" | "tailSeq">,
+): ExtensionState | "resync" {
+	const seq = message.tailSeq
+	if (seq !== undefined && prevState.clineMessagesSeq !== undefined && seq <= prevState.clineMessagesSeq) {
+		return prevState
+	}
+	const start = message.tailStart ?? 0
+	if (start > prevState.clineMessages.length) return "resync"
+	const clineMessages = prevState.clineMessages.slice(0, start).concat(message.tailMessages ?? [])
+	if (message.tailTotal !== undefined && clineMessages.length !== message.tailTotal) return "resync"
+	return { ...prevState, clineMessages, clineMessagesSeq: seq ?? prevState.clineMessagesSeq }
+}
+
 export const mergeExtensionState = (prevState: ExtensionState, newState: Partial<ExtensionState>) => {
 	const { customModePrompts: prevCustomModePrompts, experiments: prevExperiments, ...prevRest } = prevState
 
@@ -335,6 +368,19 @@ export const ExtensionStateContextProvider: React.FC<{ children: React.ReactNode
 				}
 				case "commands": {
 					setCommands(message.commands ?? [])
+					break
+				}
+				case "clineMessagesTail": {
+					// The extension sends only the new or changed messages at the end
+					// of the list. Replace the list from tailStart.
+					setState((prevState) => {
+						const next = applyClineMessagesTail(prevState, message)
+						if (next === "resync") {
+							requestFullClineMessages()
+							return prevState
+						}
+						return next
+					})
 					break
 				}
 				case "messageUpdated": {
