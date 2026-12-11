@@ -80,10 +80,10 @@ import { useSearchIndexRegistry, SearchIndexProvider } from "./useSettingsSearch
 
 export const settingsTabsContainer = "flex flex-1 overflow-hidden [&.narrow_.tab-label]:hidden"
 export const settingsTabList =
-	"w-48 data-[compact=true]:w-12 flex-shrink-0 flex flex-col overflow-y-auto overflow-x-hidden border-r border-vscode-sideBar-background"
+	"kitpilot-settings-nav w-[92px] data-[compact=true]:w-14 flex-shrink-0 flex flex-col gap-1 py-2 pl-2.5 pr-2 overflow-y-auto overflow-x-hidden"
 export const settingsTabTrigger =
-	"whitespace-nowrap overflow-hidden min-w-0 h-12 px-4 py-3 box-border flex items-center border-l-2 border-transparent text-vscode-foreground opacity-70 hover:bg-vscode-list-hoverBackground data-[compact=true]:w-12 data-[compact=true]:p-4"
-export const settingsTabTriggerActive = "opacity-100 border-vscode-focusBorder bg-vscode-list-activeSelectionBackground"
+	"kitpilot-settings-tab relative min-w-0 w-full px-1 py-2 box-border flex items-center justify-center text-vscode-foreground opacity-75 hover:opacity-100 data-[compact=true]:py-2.5"
+export const settingsTabTriggerActive = "kitpilot-settings-tab-active opacity-100"
 
 export interface SettingsViewRef {
 	checkUnsaveChanges: (then: () => void) => void
@@ -588,7 +588,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 
 	return (
 		<Tab>
-			<TabHeader className="flex justify-between items-center gap-2">
+			<TabHeader className="kitpilot-settings-header flex justify-between items-center gap-2">
 				<div className="flex items-center gap-2 grow">
 					<StandardTooltip content={t("settings:header.doneButtonTooltip")}>
 						<Button variant="ghost" className="px-1.5 -ml-2" onClick={() => checkUnsaveChanges(onDone)}>
@@ -650,9 +650,11 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 								)}
 								data-testid={`tab-${id}`}
 								data-compact={isCompactMode}>
-								<div className={cn("flex items-center gap-2", isCompactMode && "justify-center")}>
-									<Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-									<span className="tab-label">{t(`settings:sections.${id}`)}</span>
+								<div className="flex flex-col items-center gap-1 min-w-0">
+									<Icon className="w-5 h-5 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+									<span className="tab-label text-[11px] leading-tight text-center whitespace-normal break-words">
+										{t(`settings:sections.${id}`)}
+									</span>
 								</div>
 							</TabTrigger>
 						)
