@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Wyjście polecenia",
 	"commandExecution": {
+		"canReadBlockedFile": "To polecenie może odczytać plik, który blokuje .kitpilotignore. Sprawdź je przed zatwierdzeniem.",
 		"running": "Wykonywanie",
 		"abort": "Przerwij",
 		"pid": "PID: {{pid}}",
@@ -387,6 +388,12 @@
 			"title": "Osiągnięto limit kosztów z automatycznym zatwierdzaniem",
 			"description": "KitPilot osiągnął automatycznie zatwierdzony limit kosztów wynoszący ${{count}}. Czy chcesz zresetować koszt i kontynuować zadanie?"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot chce przeszukać dokumenty: <code>{{target}}</code>",
+		"didSearch": "KitPilot przeszukał dokumenty: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot chce przeczytać dokumenty: <code>{{target}}</code>",
+		"didRead": "KitPilot przeczytał dokumenty: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot chce przeszukać bazę kodu w poszukiwaniu <code>{{query}}</code>",

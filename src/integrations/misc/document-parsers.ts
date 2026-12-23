@@ -33,4 +33,35 @@ export async function extractTextFromDOCX(filePath: string): Promise<string> {
 	return result.value
 }
 
+/** Extract the text of a PDF file, one item for each page. */
+export async function extractPagesFromPDF(filePath: string): Promise<string[]> {
+	const dataBuffer = await fs.readFile(filePath)
+	const pages: string[] = []
+	await pdf(dataBuffer, {
+		pagerender: async (page: any) => {
+			const content = await page.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false })
+			let text = ""
+			let lastY: number | undefined
+			for (const item of content.items) {
+				const y = item.transform[5]
+				text += lastY !== undefined && lastY !== y ? `\n${item.str}` : item.str
+				lastY = y
+			}
+			pages[page.pageIndex] = text
+			return text
+		},
+	})
+	// A page that the parser cannot read leaves a hole in the array.
+	return Array.from(pages, (page) => page ?? "")
+}
+
+/** Convert a DOCX file to HTML without images. The HTML keeps the headings. */
+export async function extractHtmlFromDOCX(filePath: string): Promise<string> {
+	const result = await mammoth.convertToHtml(
+		{ path: filePath },
+		{ convertImage: mammoth.images.imgElement(async () => ({ src: "" })) },
+	)
+	return result.value
+}
+
 export { extractTextFromXLSX }

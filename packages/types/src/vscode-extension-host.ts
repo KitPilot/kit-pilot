@@ -729,6 +729,7 @@ export interface ClineSayTool {
 		| "listFilesRecursive"
 		| "searchFiles"
 		| "findSymbol"
+		| "searchDocuments"
 		| "switchMode"
 		| "newTask"
 		| "finishTask"
@@ -761,6 +762,9 @@ export interface ClineSayTool {
 	// For findSymbol.
 	symbol?: string
 	lookup?: "definition" | "references"
+	// For searchDocuments. The `query` field is below.
+	document?: string
+	page?: number
 	mode?: string
 	reason?: string
 	isOutsideWorkspace?: boolean

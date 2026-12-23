@@ -38,6 +38,27 @@ KitPilot strips all of that out:
 
 Semantic `codebase_search` is supported via local [Ollama](https://ollama.ai/) embeddings. No external API keys required. Install Ollama, pull an embedding model (e.g. `nomic-embed-text`), and point KitPilot at it in settings. Indexing is off by default — KitPilot works without it, falling back to grep and file listings.
 
+## Project Documents
+
+KitPilot can search your specifications, manuals and policies, and use them in its answers. Put the files in the `.kitpilot/docs/` folder of your workspace. You can add or change files at any time.
+
+- KitPilot reads PDF, DOCX, XLSX, Markdown, TXT, CSV, RST and AsciiDoc files.
+- KitPilot converts each file to text one time and keeps the text on your computer. You do not need Ollama or another service.
+- The search is a keyword search. KitPilot names the document and the page or section that it uses.
+- KitPilot cannot read a scanned PDF file that has no text. It does not read pictures and diagrams.
+
+The passages that KitPilot finds go to the Copilot model. If a document is confidential, make sure that your company permits this. To keep the documents out of Git, add `.kitpilot/docs/` to your `.gitignore` file.
+
+## Blocked Files
+
+To keep files out of the context of the model, add a `.kitpilotignore` file to the root of your workspace. It uses the same syntax as `.gitignore`.
+
+- The file tools of KitPilot cannot open a blocked file.
+- KitPilot refuses a terminal command that clearly reads a blocked file, for example `cat .env`.
+- If a command can read a blocked file but KitPilot cannot be sure, KitPilot asks you first. It asks even if you auto-approve commands.
+
+`.kitpilotignore` is not a sandbox. A script or a program can still open a blocked file, and KitPilot cannot always see this in the command. Do not keep production secrets in a workspace that you open with KitPilot.
+
 ## Requirements
 
 - VS Code 1.107 or later

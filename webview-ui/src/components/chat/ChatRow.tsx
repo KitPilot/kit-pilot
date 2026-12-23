@@ -819,6 +819,35 @@ export const ChatRowContent = ({
 					</>
 				)
 			}
+			case "searchDocuments": {
+				const target = tool.query || [tool.document, tool.page].filter(Boolean).join(", ")
+				const action = tool.query ? "Search" : "Read"
+				const i18nKey = `chat:searchDocuments.${message.type === "ask" ? "wantsTo" : "did"}${action}`
+
+				return (
+					<>
+						<div style={headerStyle}>
+							{toolIcon("book")}
+							<span style={{ fontWeight: "bold" }}>
+								<Trans
+									i18nKey={i18nKey}
+									components={{ code: <code className="font-medium">{target}</code> }}
+									values={{ target }}
+								/>
+							</span>
+						</div>
+						<div className="pl-6">
+							<CodeAccordion
+								path={tool.document || ".kitpilot/docs"}
+								code={tool.content}
+								language="markdown"
+								isExpanded={isExpanded}
+								onToggleExpand={handleToggleExpand}
+							/>
+						</div>
+					</>
+				)
+			}
 			case "switchMode":
 				return (
 					<>
@@ -1660,6 +1689,7 @@ export const ChatRowContent = ({
 							text={message.text}
 							icon={icon}
 							title={title}
+							isProtected={message.isProtected}
 						/>
 					)
 				case "use_mcp_server":

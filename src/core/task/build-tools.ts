@@ -8,6 +8,7 @@ import { customToolRegistry, formatNative } from "@kit-pilot/core"
 import type { ClineProvider } from "../webview/ClineProvider"
 import { getKitPilotDirectoriesForCwd } from "../../services/kitpilot-config/index.js"
 
+import { listDocuments } from "../../services/documents"
 import { getNativeTools, getMcpServerTools } from "../prompts/tools/native-tools"
 import {
 	filterNativeToolsForMode,
@@ -109,8 +110,10 @@ export async function buildNativeToolsArrayWithRestrictions(options: BuildToolsO
 	const supportsImages = modelInfo?.supportsImages ?? false
 
 	// Build native tools with dynamic read_file tool based on settings.
+	const documents = await listDocuments(cwd)
 	const nativeTools = getNativeTools({
 		supportsImages,
+		documents: documents.map((document) => document.name),
 	})
 
 	// Filter native tools based on mode restrictions.

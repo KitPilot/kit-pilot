@@ -261,6 +261,12 @@
 		"didSearchOutsideWorkspace": "KitPilot 已在此目錄（工作區外）中搜尋 <code>{{regex}}</code>",
 		"wantsToViewMultipleDirectories": "KitPilot 想要查看多個目錄"
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot 想要搜尋文件： <code>{{target}}</code>",
+		"didSearch": "KitPilot 搜尋了文件： <code>{{target}}</code>",
+		"wantsToRead": "KitPilot 想要讀取文件： <code>{{target}}</code>",
+		"didRead": "KitPilot 讀取了文件： <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot 想要在程式碼庫中搜尋 <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot 想要在 <code>{{path}}</code> 中搜尋程式碼庫 <code>{{query}}</code>",
@@ -270,6 +276,7 @@
 	},
 	"commandOutput": "命令輸出",
 	"commandExecution": {
+		"canReadBlockedFile": "此命令可能會讀取 .kitpilotignore 封鎖的檔案。請在核准前檢查。",
 		"abort": "中止",
 		"running": "執行中",
 		"pid": "PID: {{pid}}",

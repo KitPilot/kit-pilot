@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "命令输出",
 	"commandExecution": {
+		"canReadBlockedFile": "此命令可能会读取 .kitpilotignore 阻止的文件。请在批准前检查。",
 		"running": "正在运行",
 		"abort": "中止",
 		"pid": "PID: {{pid}}",
@@ -388,6 +389,12 @@
 			"description": "KitPilot已经达到了${{count}}的自动批准成本限制。您想重置成本并继续任务吗？",
 			"button": "重置并继续"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot 想要搜索文档： <code>{{target}}</code>",
+		"didSearch": "KitPilot 搜索了文档： <code>{{target}}</code>",
+		"wantsToRead": "KitPilot 想要读取文档： <code>{{target}}</code>",
+		"didRead": "KitPilot 读取了文档： <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot 需要搜索代码库: <code>{{query}}</code>",

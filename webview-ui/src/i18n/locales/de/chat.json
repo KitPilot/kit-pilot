@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Befehlsausgabe",
 	"commandExecution": {
+		"canReadBlockedFile": "Dieser Befehl kann eine Datei lesen, die .kitpilotignore blockiert. Prüfe ihn, bevor du ihn genehmigst.",
 		"abort": "Abbrechen",
 		"running": "Wird ausgeführt",
 		"pid": "PID: {{pid}}",
@@ -387,6 +388,12 @@
 			"title": "Kostengrenze für automatische Genehmigung erreicht",
 			"button": "Zurücksetzen und Fortfahren"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot möchte die Dokumente durchsuchen nach: <code>{{target}}</code>",
+		"didSearch": "KitPilot hat die Dokumente durchsucht nach: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot möchte die Dokumente lesen: <code>{{target}}</code>",
+		"didRead": "KitPilot hat die Dokumente gelesen: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot möchte den Codebase nach <code>{{query}}</code> durchsuchen",

@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Komut Çıktısı",
 	"commandExecution": {
+		"canReadBlockedFile": "Bu komut, .kitpilotignore tarafından engellenen bir dosyayı okuyabilir. Onaylamadan önce inceleyin.",
 		"running": "Çalışıyor",
 		"abort": "İptal Et",
 		"pid": "PID: {{pid}}",
@@ -388,6 +389,12 @@
 			"description": "KitPilot otomatik olarak onaylanmış ${{count}} maliyet sınırına ulaştı. Maliyeti sıfırlamak ve göreve devam etmek ister misiniz?",
 			"button": "Sıfırla ve Devam Et"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot belgelerde aramak istiyor: <code>{{target}}</code>",
+		"didSearch": "KitPilot belgelerde aradı: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot belgeleri okumak istiyor: <code>{{target}}</code>",
+		"didRead": "KitPilot belgeleri okudu: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot kod tabanında <code>{{query}}</code> aramak istiyor",

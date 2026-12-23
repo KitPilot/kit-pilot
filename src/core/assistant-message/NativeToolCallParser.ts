@@ -638,6 +638,14 @@ export class NativeToolCallParser {
 				}
 				break
 
+			case "search_documents":
+				nativeArgs = {
+					query: partialArgs.query,
+					document: partialArgs.document,
+					page: this.coerceOptionalNumber(partialArgs.page),
+				}
+				break
+
 			case "new_task":
 				if (partialArgs.mode !== undefined || partialArgs.message !== undefined) {
 					nativeArgs = {
@@ -1012,6 +1020,14 @@ export class NativeToolCallParser {
 							lookup: args.lookup,
 						} as NativeArgsFor<TName>
 					}
+					break
+
+				case "search_documents":
+					nativeArgs = {
+						query: args.query,
+						document: args.document,
+						page: this.coerceOptionalNumber(args.page),
+					} as NativeArgsFor<TName>
 					break
 
 				case "new_task":

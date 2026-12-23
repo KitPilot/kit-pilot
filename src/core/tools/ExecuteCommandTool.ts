@@ -80,17 +80,20 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 
 			const canonicalCommand = unescapeHtmlEntities(command)
 
-			const ignoredFileAttemptedToAccess = task.kitpilotIgnoreController?.validateCommand(canonicalCommand)
+			const access = task.kitpilotIgnoreController?.checkCommand(canonicalCommand, customCwd)
 
-			if (ignoredFileAttemptedToAccess) {
-				await task.say("kitpilotignore_error", ignoredFileAttemptedToAccess)
-				pushToolResult(formatResponse.kitpilotIgnoreError(ignoredFileAttemptedToAccess))
+			if (access?.decision === "block") {
+				await task.say("kitpilotignore_error", access.path)
+				pushToolResult(formatResponse.kitpilotIgnoreError(access.path))
 				return
 			}
 
+			// The command can read a blocked file. Auto-approval does not apply to it.
+			const needsUserApproval = access?.decision === "ask"
+
 			task.consecutiveMistakeCount = 0
 
-			const didApprove = await askApproval("command", canonicalCommand)
+			const didApprove = await askApproval("command", canonicalCommand, undefined, needsUserApproval)
 
 			if (!didApprove) {
 				return

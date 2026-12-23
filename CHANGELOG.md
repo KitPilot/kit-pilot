@@ -1,5 +1,23 @@
 # KitPilot Changelog
 
+## 0.2.23
+
+### Added
+
+- **KitPilot can now search your documents.** Put PDF, Word, Excel, Markdown or text files in the `.kitpilot/docs/` folder of your workspace. Before, KitPilot could read such a file only when it knew which file to open. Now it searches all of them, reads the applicable pages, and names the document and the page in its answer. The search works on your computer and does not need Ollama. The passages that it finds go to the Copilot model.
+
+### Changed
+
+- **KitPilot loads less code when VS Code starts.** Before, KitPilot loaded the token counter at each start, although only a task needs it. Now it loads when a task first uses it. The main file of KitPilot is 44% smaller.
+
+### Security
+
+- **`.kitpilotignore` now covers many more terminal commands.** Before, KitPilot examined only the first word of a command. Thus `cat .env` was blocked, but `rg KEY .env`, `bash -c "cat .env"` and `cd src && cat ../.env` were not. Now KitPilot examines each part of the command, and it blocks a command that clearly reads a blocked file.
+- **KitPilot now asks you about a command that can read a blocked file.** Examples are `cp .env copy.txt`, a script that names the file, and a search of a full folder that contains the file. KitPilot asks even if you auto-approve commands, and the request tells you why.
+- **An error in the check no longer gives access to a file.** Before, KitPilot allowed access when the check failed. The rules also did not apply in a workspace that you opened through a symbolic link. Now KitPilot blocks the file in these cases.
+
+`.kitpilotignore` is not a sandbox. A script can still open a blocked file, and KitPilot cannot always see this in the command.
+
 ## 0.2.22
 
 ### Fixed

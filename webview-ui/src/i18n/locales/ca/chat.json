@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Sortida de la comanda",
 	"commandExecution": {
+		"canReadBlockedFile": "Aquesta ordre pot llegir un fitxer que .kitpilotignore bloqueja. Examina-la abans d'aprovar-la.",
 		"abort": "Avortar",
 		"running": "En execució",
 		"pid": "PID: {{pid}}",
@@ -387,6 +388,12 @@
 			"button": "Restableix i continua",
 			"description": "KitPilot ha arribat al límit de cost aprovat automàticament de ${{count}}. Vols restablir el cost i continuar amb la tasca?"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot vol cercar als documents: <code>{{target}}</code>",
+		"didSearch": "KitPilot ha cercat als documents: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot vol llegir els documents: <code>{{target}}</code>",
+		"didRead": "KitPilot ha llegit els documents: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot vol cercar a la base de codi <code>{{query}}</code>",

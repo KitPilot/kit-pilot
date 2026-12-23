@@ -6,6 +6,9 @@
 			"dependsOn": ["^build", "@kit-pilot/vscode-webview#build"],
 			"outputs": ["dist/**"]
 		},
+		"test": {
+			"dependsOn": ["@kit-pilot/types#build", "bundle"]
+		},
 		"vsix": {
 			"dependsOn": ["bundle"],
 			"inputs": ["dist/**"],

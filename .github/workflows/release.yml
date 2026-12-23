@@ -43,7 +43,7 @@ jobs:
 
         steps:
             - name: Checkout tagged commit
-              uses: actions/checkout@v4
+              uses: actions/checkout@v6
               with:
                   ref: ${{ github.event.inputs.tag || github.ref }}
                   fetch-depth: 0
@@ -59,12 +59,12 @@ jobs:
                   echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
             - name: Setup pnpm
-              uses: pnpm/action-setup@v4
+              uses: pnpm/action-setup@v6
               with:
                   version: 10.8.1
 
             - name: Setup Node.js
-              uses: actions/setup-node@v4
+              uses: actions/setup-node@v6
               with:
                   node-version: 20.19.2
                   cache: pnpm
@@ -115,17 +115,17 @@ jobs:
 
         steps:
             - name: Checkout tagged commit
-              uses: actions/checkout@v4
+              uses: actions/checkout@v6
               with:
                   ref: ${{ github.event.inputs.tag || github.ref }}
 
             - name: Setup pnpm
-              uses: pnpm/action-setup@v4
+              uses: pnpm/action-setup@v6
               with:
                   version: 10.8.1
 
             - name: Setup Node.js
-              uses: actions/setup-node@v4
+              uses: actions/setup-node@v6
               with:
                   node-version: 20.19.2
                   cache: pnpm
@@ -209,7 +209,7 @@ jobs:
                   cat release-notes.md
 
             - name: Create GitHub Release
-              uses: softprops/action-gh-release@v2
+              uses: softprops/action-gh-release@v3
               with:
                   tag_name: ${{ needs.verify.outputs.tag }}
                   name: KitPilot ${{ needs.verify.outputs.tag }}

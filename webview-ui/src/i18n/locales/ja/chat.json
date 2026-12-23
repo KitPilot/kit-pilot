@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "コマンド出力",
 	"commandExecution": {
+		"canReadBlockedFile": "このコマンドは .kitpilotignore がブロックするファイルを読み取る可能性があります。承認する前に確認してください。",
 		"abort": "中止",
 		"running": "実行中",
 		"pid": "PID: {{pid}}",
@@ -387,6 +388,12 @@
 			"description": "KitPilotは自動承認されたコスト制限の${{count}}に達しました。コストをリセットしてタスクを続行しますか？",
 			"button": "リセットして続ける"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot がドキュメントを検索しようとしています: <code>{{target}}</code>",
+		"didSearch": "KitPilot がドキュメントを検索しました: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot がドキュメントを読み取ろうとしています: <code>{{target}}</code>",
+		"didRead": "KitPilot がドキュメントを読み取りました: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilotはコードベースで <code>{{query}}</code> を検索したい",

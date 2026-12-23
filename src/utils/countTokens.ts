@@ -2,7 +2,7 @@ import { Anthropic } from "@anthropic-ai/sdk"
 import workerpool from "workerpool"
 
 import { countTokensResultSchema } from "../workers/types"
-import { tiktoken } from "./tiktoken"
+import { loadTiktoken } from "./tiktoken-loader"
 
 let pool: workerpool.Pool | null | undefined = undefined
 
@@ -25,7 +25,7 @@ export async function countTokens(
 	// If the worker pool doesn't exist or the caller doesn't want to use it
 	// then, use the non-worker implementation.
 	if (!useWorker || !pool) {
-		return tiktoken(content)
+		return (await loadTiktoken()).tiktoken(content)
 	}
 
 	try {
@@ -40,6 +40,6 @@ export async function countTokens(
 	} catch (error) {
 		pool = null
 		console.error(error)
-		return tiktoken(content)
+		return (await loadTiktoken()).tiktoken(content)
 	}
 }

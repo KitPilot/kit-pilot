@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "명령 출력",
 	"commandExecution": {
+		"canReadBlockedFile": "이 명령은 .kitpilotignore가 차단하는 파일을 읽을 수 있습니다. 승인하기 전에 확인하세요.",
 		"abort": "중단",
 		"running": "실행 중",
 		"pid": "PID: {{pid}}",
@@ -387,6 +388,12 @@
 			"title": "자동 승인 비용 한도에 도달함",
 			"button": "재설정 후 계속하기"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot이 문서를 검색하려고 합니다: <code>{{target}}</code>",
+		"didSearch": "KitPilot이 문서를 검색했습니다: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot이 문서를 읽으려고 합니다: <code>{{target}}</code>",
+		"didRead": "KitPilot이 문서를 읽었습니다: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot가 코드베이스에서 <code>{{query}}</code>을(를) 검색하고 싶어합니다",

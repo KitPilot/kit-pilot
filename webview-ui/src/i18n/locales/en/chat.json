@@ -284,6 +284,12 @@
 		"wantsToFindReferences": "KitPilot wants to find every use of <code>{{symbol}}</code>",
 		"didFindReferences": "KitPilot found every use of <code>{{symbol}}</code>"
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot wants to search the documents for <code>{{target}}</code>",
+		"didSearch": "KitPilot searched the documents for <code>{{target}}</code>",
+		"wantsToRead": "KitPilot wants to read the documents: <code>{{target}}</code>",
+		"didRead": "KitPilot read the documents: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot wants to search the codebase for <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot wants to search the codebase for <code>{{query}}</code> in <code>{{path}}</code>",
@@ -293,6 +299,7 @@
 	},
 	"commandOutput": "Command Output",
 	"commandExecution": {
+		"canReadBlockedFile": "This command can read a file that .kitpilotignore blocks. Examine it before you approve it.",
 		"abort": "Abort",
 		"running": "Running",
 		"pid": "PID: {{pid}}",

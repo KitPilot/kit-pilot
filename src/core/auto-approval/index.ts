@@ -125,10 +125,10 @@ export async function checkAutoApproval({
 				state.askCommands || [],
 			)
 
-			if (decision === "auto_approve") {
-				return { decision: "approve" }
-			} else if (decision === "auto_deny") {
+			if (decision === "auto_deny") {
 				return { decision: "deny" }
+			} else if (decision === "auto_approve" && !isProtected) {
+				return { decision: "approve" }
 			} else {
 				return { decision: "ask" }
 			}

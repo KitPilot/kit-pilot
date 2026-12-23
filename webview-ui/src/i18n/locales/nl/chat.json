@@ -219,6 +219,7 @@
 	},
 	"commandOutput": "Commando-uitvoer",
 	"commandExecution": {
+		"canReadBlockedFile": "Deze opdracht kan een bestand lezen dat .kitpilotignore blokkeert. Controleer de opdracht voordat je deze goedkeurt.",
 		"running": "Lopend",
 		"abort": "Afbreken",
 		"pid": "PID: {{pid}}",
@@ -387,6 +388,12 @@
 			"button": "Resetten en doorgaan",
 			"description": "KitPilot heeft de automatisch goedgekeurde kostenlimiet van ${{count}} bereikt. Wilt u de kosten resetten en doorgaan met de taak?"
 		}
+	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot wil in de documenten zoeken naar: <code>{{target}}</code>",
+		"didSearch": "KitPilot heeft in de documenten gezocht naar: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot wil de documenten lezen: <code>{{target}}</code>",
+		"didRead": "KitPilot heeft de documenten gelezen: <code>{{target}}</code>"
 	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot wil de codebase doorzoeken op <code>{{query}}</code>",

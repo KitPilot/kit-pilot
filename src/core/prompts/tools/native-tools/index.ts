@@ -10,6 +10,7 @@ import executeCommand from "./execute_command"
 import checkTask from "./check_task"
 import stopTask from "./stop_task"
 import findSymbol from "./find_symbol"
+import { createSearchDocumentsTool } from "./search_documents"
 import listFiles from "./list_files"
 import newTask from "./new_task"
 import readCommandOutput from "./read_command_output"
@@ -35,6 +36,8 @@ export type { ReadFileToolOptions } from "./read_file"
 export interface NativeToolsOptions {
 	/** Whether the model supports image processing (default: false) */
 	supportsImages?: boolean
+	/** The names of the documents of the project. An empty list removes the search_documents tool. */
+	documents?: string[]
 }
 
 /**
@@ -44,7 +47,7 @@ export interface NativeToolsOptions {
  * @returns Array of native tool definitions
  */
 export function getNativeTools(options: NativeToolsOptions = {}): OpenAI.Chat.ChatCompletionTool[] {
-	const { supportsImages = false } = options
+	const { supportsImages = false, documents } = options
 
 	const readFileOptions: ReadFileToolOptions = {
 		supportsImages,
@@ -71,6 +74,7 @@ export function getNativeTools(options: NativeToolsOptions = {}): OpenAI.Chat.Ch
 		edit_file,
 		editTool,
 		searchFiles,
+		...(documents?.length === 0 ? [] : [createSearchDocumentsTool(documents)]),
 		switchMode,
 		updateTodoList,
 		writeToFile,

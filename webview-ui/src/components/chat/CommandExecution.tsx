@@ -30,9 +30,11 @@ interface CommandExecutionProps {
 	text?: string
 	icon?: JSX.Element | null
 	title?: JSX.Element | null
+	/** The command can read a file that the ignore file blocks. */
+	isProtected?: boolean
 }
 
-export const CommandExecution = ({ executionId, text, icon, title }: CommandExecutionProps) => {
+export const CommandExecution = ({ executionId, text, icon, title, isProtected }: CommandExecutionProps) => {
 	const {
 		terminalShellIntegrationDisabled = false,
 		allowedCommands = [],
@@ -198,6 +200,12 @@ export const CommandExecution = ({ executionId, text, icon, title }: CommandExec
 					</div>
 				</div>
 			</div>
+
+			{isProtected && (
+				<div className="ml-6 mt-1 text-sm text-vscode-editorWarning-foreground">
+					{t("chat:commandExecution.canReadBlockedFile")}
+				</div>
+			)}
 
 			<div className="bg-vscode-editor-background border border-vscode-border rounded-xs ml-6 mt-2">
 				<div className="p-2">

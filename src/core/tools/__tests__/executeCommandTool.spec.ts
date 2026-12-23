@@ -67,7 +67,7 @@ describe("executeCommandTool", () => {
 			consecutiveMistakeCount: 0,
 			didRejectTool: false,
 			kitpilotIgnoreController: {
-				validateCommand: vitest.fn().mockReturnValue(null),
+				checkCommand: vitest.fn().mockReturnValue({ decision: "allow" }),
 			},
 			recordToolUsage: vitest.fn().mockReturnValue({} as ToolUsage),
 			recordToolError: vitest.fn(),
@@ -158,7 +158,7 @@ describe("executeCommandTool", () => {
 			})
 
 			// Verify
-			expect(mockAskApproval).toHaveBeenCalledWith("command", "echo test")
+			expect(mockAskApproval).toHaveBeenCalledWith("command", "echo test", undefined, false)
 			expect(mockPushToolResult).toHaveBeenCalled()
 			// The exact message depends on the terminal mock's behavior
 			const result = mockPushToolResult.mock.calls[0][0]
@@ -180,7 +180,7 @@ describe("executeCommandTool", () => {
 
 			// Verify - confirm the command was approved and result was pushed
 			// The custom path handling is tested in integration tests
-			expect(mockAskApproval).toHaveBeenCalledWith("command", "echo test")
+			expect(mockAskApproval).toHaveBeenCalledWith("command", "echo test", undefined, false)
 			expect(mockPushToolResult).toHaveBeenCalled()
 			const result = mockPushToolResult.mock.calls[0][0]
 			expect(result).toContain("/custom/path")
@@ -223,7 +223,7 @@ describe("executeCommandTool", () => {
 			})
 
 			// Verify
-			expect(mockAskApproval).toHaveBeenCalledWith("command", "echo test")
+			expect(mockAskApproval).toHaveBeenCalledWith("command", "echo test", undefined, false)
 			// executeCommandInTerminal should not be called since approval was denied
 			expect(mockPushToolResult).not.toHaveBeenCalled()
 		})
@@ -232,10 +232,10 @@ describe("executeCommandTool", () => {
 			// Setup
 			mockToolUse.params.command = "cat .env"
 			mockToolUse.nativeArgs = { command: "cat .env" }
-			// Override the validateCommand mock to return a filename
-			const validateCommandMock = vitest.fn().mockReturnValue(".env")
+			// Override the checkCommand mock to block a file
+			const checkCommandMock = vitest.fn().mockReturnValue({ decision: "block", path: ".env" })
 			mockCline.kitpilotIgnoreController = {
-				validateCommand: validateCommandMock,
+				checkCommand: checkCommandMock,
 			}
 
 			const mockKitPilotIgnoreError = "KitPilotIgnore error"
@@ -249,12 +249,28 @@ describe("executeCommandTool", () => {
 			})
 
 			// Verify
-			expect(validateCommandMock).toHaveBeenCalledWith("cat .env")
+			expect(checkCommandMock).toHaveBeenCalledWith("cat .env", undefined)
 			expect(mockCline.say).toHaveBeenCalledWith("kitpilotignore_error", ".env")
 			expect(formatResponse.kitpilotIgnoreError).toHaveBeenCalledWith(".env")
 			expect(mockPushToolResult).toHaveBeenCalledWith(mockKitPilotIgnoreError)
 			expect(mockAskApproval).not.toHaveBeenCalled()
 			// executeCommandInTerminal should not be called since kitpilotignore blocked it
+		})
+
+		it("should not auto-approve a command that can read a blocked file", async () => {
+			mockToolUse.params.command = "cp .env copy"
+			mockToolUse.nativeArgs = { command: "cp .env copy" }
+			mockCline.kitpilotIgnoreController = {
+				checkCommand: vitest.fn().mockReturnValue({ decision: "ask", path: ".env" }),
+			}
+
+			await executeCommandTool.handle(mockCline as unknown as Task, mockToolUse, {
+				askApproval: mockAskApproval as unknown as AskApproval,
+				handleError: mockHandleError as unknown as HandleError,
+				pushToolResult: mockPushToolResult as unknown as PushToolResult,
+			})
+
+			expect(mockAskApproval).toHaveBeenCalledWith("command", "cp .env copy", undefined, true)
 		})
 	})
 

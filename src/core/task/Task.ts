@@ -218,7 +218,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	private modeResolver!: TaskModeResolver
 
 	providerRef: WeakRef<ClineProvider>
-	private readonly globalStoragePath: string
+	readonly globalStoragePath: string
 	abort: boolean = false
 	currentRequestAbortController?: AbortController
 	skipPrevResponseIdOnce: boolean = false

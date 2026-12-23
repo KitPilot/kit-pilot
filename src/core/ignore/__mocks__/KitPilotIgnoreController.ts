@@ -17,6 +17,10 @@ export class KitPilotIgnoreController {
 		return true
 	}
 
+	checkCommand(_command: string, _commandCwd?: string): { decision: "allow" } {
+		return { decision: "allow" }
+	}
+
 	validateCommand(_command: string): string | undefined {
 		// Default implementation: allow all commands
 		return undefined
