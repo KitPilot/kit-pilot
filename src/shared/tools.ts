@@ -89,6 +89,9 @@ export const toolParamNames = [
 	// find_symbol parameters
 	"symbol",
 	"lookup",
+	// search_documents parameters
+	"document",
+	"page",
 ] as const
 
 export type ToolParamName = (typeof toolParamNames)[number]
@@ -119,6 +122,7 @@ export type NativeToolArgs = {
 	apply_patch: { patch: string }
 	list_files: { path: string; recursive?: boolean }
 	find_symbol: { symbol: string; lookup: "definition" | "references" }
+	search_documents: { query?: string | null; document?: string | null; page?: number | null }
 	new_task: { mode: string; message: string; todos?: string }
 	ask_followup_question: {
 		question: string
@@ -237,6 +241,11 @@ export interface FindSymbolToolUse extends ToolUse<"find_symbol"> {
 	params: Partial<Pick<Record<ToolParamName, string>, "symbol" | "lookup">>
 }
 
+export interface SearchDocumentsToolUse extends ToolUse<"search_documents"> {
+	name: "search_documents"
+	params: Partial<Pick<Record<ToolParamName, string>, "query" | "document" | "page">>
+}
+
 export interface ListFilesToolUse extends ToolUse<"list_files"> {
 	name: "list_files"
 	params: Partial<Pick<Record<ToolParamName, string>, "path" | "recursive">>
@@ -310,6 +319,7 @@ export const TOOL_DISPLAY_NAMES: Record<ToolName, string> = {
 	search_files: "search files",
 	list_files: "list files",
 	find_symbol: "find where a symbol is defined or used",
+	search_documents: "search the documents of the project",
 	use_mcp_tool: "use mcp tools",
 	access_mcp_resource: "access mcp resources",
 	ask_followup_question: "ask questions",
@@ -329,7 +339,7 @@ export const TOOL_DISPLAY_NAMES: Record<ToolName, string> = {
 // Define available tool groups.
 export const TOOL_GROUPS: Record<ToolGroup, ToolGroupConfig> = {
 	read: {
-		tools: ["read_file", "search_files", "list_files", "codebase_search", "find_symbol"],
+		tools: ["read_file", "search_files", "list_files", "codebase_search", "find_symbol", "search_documents"],
 	},
 	edit: {
 		tools: ["apply_diff", "write_to_file", "generate_image"],

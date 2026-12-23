@@ -389,6 +389,12 @@
 			"description": "KitPilot ha raggiunto il limite di costo approvato automaticamente di ${{count}}. Vuoi reimpostare il costo e procedere con l'attività?"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot vuole cercare nei documenti: <code>{{target}}</code>",
+		"didSearch": "KitPilot ha cercato nei documenti: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot vuole leggere i documenti: <code>{{target}}</code>",
+		"didRead": "KitPilot ha letto i documenti: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot vuole cercare nella base di codice <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot vuole cercare nella base di codice <code>{{query}}</code> in <code>{{path}}</code>",

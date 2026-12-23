@@ -266,6 +266,12 @@
 		"didViewRecursiveOutsideWorkspace": "KitPilot melihat semua file secara rekursif di direktori ini (di luar workspace)",
 		"wantsToViewMultipleDirectories": "KitPilot ingin melihat beberapa direktori"
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot ingin mencari di dokumen: <code>{{target}}</code>",
+		"didSearch": "KitPilot telah mencari di dokumen: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot ingin membaca dokumen: <code>{{target}}</code>",
+		"didRead": "KitPilot telah membaca dokumen: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot ingin mencari codebase untuk <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot ingin mencari codebase untuk <code>{{query}}</code> di <code>{{path}}</code>",

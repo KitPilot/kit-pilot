@@ -13,6 +13,7 @@ import { AskIgnoredError } from "../task/AskIgnoredError"
 import { Task } from "../task/Task"
 
 import { findSymbolTool } from "../tools/FindSymbolTool"
+import { searchDocumentsTool } from "../tools/SearchDocumentsTool"
 import { listFilesTool } from "../tools/ListFilesTool"
 import { readFileTool } from "../tools/ReadFileTool"
 import { readCommandOutputTool } from "../tools/ReadCommandOutputTool"
@@ -359,6 +360,8 @@ export async function presentAssistantMessage(cline: Task) {
 						return `[${block.name} for '${block.params.path}']`
 					case "find_symbol":
 						return `[${block.name} for '${block.params.symbol}' (${block.params.lookup})]`
+					case "search_documents":
+						return `[${block.name} for '${block.params.query ?? block.params.document ?? ""}']`
 					case "use_mcp_tool":
 						return `[${block.name} for '${block.params.server_name}']`
 					case "access_mcp_resource":
@@ -819,6 +822,13 @@ export async function presentAssistantMessage(cline: Task) {
 					break
 				case "find_symbol":
 					await findSymbolTool.handle(cline, block as ToolUse<"find_symbol">, {
+						askApproval,
+						handleError,
+						pushToolResult,
+					})
+					break
+				case "search_documents":
+					await searchDocumentsTool.handle(cline, block as ToolUse<"search_documents">, {
 						askApproval,
 						handleError,
 						pushToolResult,

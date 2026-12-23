@@ -37,6 +37,7 @@ export const toolNames = [
 	"search_files",
 	"list_files",
 	"find_symbol",
+	"search_documents",
 	"use_mcp_tool",
 	"access_mcp_resource",
 	"ask_followup_question",

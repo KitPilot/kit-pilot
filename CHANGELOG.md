@@ -2,6 +2,10 @@
 
 ## 0.2.23
 
+### Added
+
+- **KitPilot can now search your documents.** Put PDF, Word, Excel, Markdown or text files in the `.kitpilot/docs/` folder of your workspace. Before, KitPilot could read such a file only when it knew which file to open. Now it searches all of them, reads the applicable pages, and names the document and the page in its answer. The search works on your computer and does not need Ollama. The passages that it finds go to the Copilot model.
+
 ### Security
 
 - **`.kitpilotignore` now covers many more terminal commands.** Before, KitPilot examined only the first word of a command. Thus `cat .env` was blocked, but `rg KEY .env`, `bash -c "cat .env"` and `cd src && cat ../.env` were not. Now KitPilot examines each part of the command, and it blocks a command that clearly reads a blocked file.

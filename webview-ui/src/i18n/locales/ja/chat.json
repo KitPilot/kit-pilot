@@ -389,6 +389,12 @@
 			"button": "リセットして続ける"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot がドキュメントを検索しようとしています: <code>{{target}}</code>",
+		"didSearch": "KitPilot がドキュメントを検索しました: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot がドキュメントを読み取ろうとしています: <code>{{target}}</code>",
+		"didRead": "KitPilot がドキュメントを読み取りました: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilotはコードベースで <code>{{query}}</code> を検索したい",
 		"wantsToSearchWithPath": "KitPilotは <code>{{path}}</code> 内のコードベースで <code>{{query}}</code> を検索したい",

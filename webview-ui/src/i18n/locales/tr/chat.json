@@ -390,6 +390,12 @@
 			"button": "Sıfırla ve Devam Et"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot belgelerde aramak istiyor: <code>{{target}}</code>",
+		"didSearch": "KitPilot belgelerde aradı: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot belgeleri okumak istiyor: <code>{{target}}</code>",
+		"didRead": "KitPilot belgeleri okudu: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot kod tabanında <code>{{query}}</code> aramak istiyor",
 		"wantsToSearchWithPath": "KitPilot <code>{{path}}</code> içinde kod tabanında <code>{{query}}</code> aramak istiyor",

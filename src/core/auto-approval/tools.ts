@@ -13,6 +13,7 @@ export function isReadOnlyToolAction(tool: ClineSayTool): boolean {
 		"searchFiles",
 		"codebaseSearch",
 		"findSymbol",
+		"searchDocuments",
 		"runSlashCommand",
 	].includes(tool.tool)
 }

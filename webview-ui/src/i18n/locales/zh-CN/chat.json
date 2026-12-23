@@ -390,6 +390,12 @@
 			"button": "重置并继续"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot 想要搜索文档： <code>{{target}}</code>",
+		"didSearch": "KitPilot 搜索了文档： <code>{{target}}</code>",
+		"wantsToRead": "KitPilot 想要读取文档： <code>{{target}}</code>",
+		"didRead": "KitPilot 读取了文档： <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot 需要搜索代码库: <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot 需要在 <code>{{path}}</code> 中搜索: <code>{{query}}</code>",

@@ -389,6 +389,12 @@
 			"description": "KitPilot ha arribat al límit de cost aprovat automàticament de ${{count}}. Vols restablir el cost i continuar amb la tasca?"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot vol cercar als documents: <code>{{target}}</code>",
+		"didSearch": "KitPilot ha cercat als documents: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot vol llegir els documents: <code>{{target}}</code>",
+		"didRead": "KitPilot ha llegit els documents: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot vol cercar a la base de codi <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot vol cercar a la base de codi <code>{{query}}</code> a <code>{{path}}</code>",

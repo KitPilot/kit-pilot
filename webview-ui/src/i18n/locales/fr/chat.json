@@ -389,6 +389,12 @@
 			"button": "Réinitialiser et Continuer"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot veut rechercher dans les documents : <code>{{target}}</code>",
+		"didSearch": "KitPilot a recherché dans les documents : <code>{{target}}</code>",
+		"wantsToRead": "KitPilot veut lire les documents : <code>{{target}}</code>",
+		"didRead": "KitPilot a lu les documents : <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot veut rechercher dans la base de code <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot veut rechercher dans la base de code <code>{{query}}</code> dans <code>{{path}}</code>",

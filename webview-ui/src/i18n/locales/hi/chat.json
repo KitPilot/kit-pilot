@@ -389,6 +389,12 @@
 			"description": "KitPilot ने स्वचालित-स्वीकृत लागत सीमा ${{count}} तक पहुंच गई है। क्या आप लागत को रीसेट करके कार्य जारी रखना चाहेंगे?"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot दस्तावेज़ों में खोजना चाहता है: <code>{{target}}</code>",
+		"didSearch": "KitPilot ने दस्तावेज़ों में खोजा: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot दस्तावेज़ पढ़ना चाहता है: <code>{{target}}</code>",
+		"didRead": "KitPilot ने दस्तावेज़ पढ़े: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot कोडबेस में <code>{{query}}</code> खोजना चाहता है",
 		"wantsToSearchWithPath": "KitPilot <code>{{path}}</code> में कोडबेस में <code>{{query}}</code> खोजना चाहता है",

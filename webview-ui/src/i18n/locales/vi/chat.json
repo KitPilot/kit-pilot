@@ -390,6 +390,12 @@
 			"description": "KitPilot đã đạt đến giới hạn chi phí tự động phê duyệt là ${{count}}. Bạn có muốn đặt lại chi phí và tiếp tục với nhiệm vụ không?"
 		}
 	},
+	"searchDocuments": {
+		"wantsToSearch": "KitPilot muốn tìm kiếm trong tài liệu: <code>{{target}}</code>",
+		"didSearch": "KitPilot đã tìm kiếm trong tài liệu: <code>{{target}}</code>",
+		"wantsToRead": "KitPilot muốn đọc tài liệu: <code>{{target}}</code>",
+		"didRead": "KitPilot đã đọc tài liệu: <code>{{target}}</code>"
+	},
 	"codebaseSearch": {
 		"wantsToSearch": "KitPilot muốn tìm kiếm trong cơ sở mã cho <code>{{query}}</code>",
 		"wantsToSearchWithPath": "KitPilot muốn tìm kiếm trong cơ sở mã cho <code>{{query}}</code> trong <code>{{path}}</code>",
