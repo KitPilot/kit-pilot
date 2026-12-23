@@ -54,7 +54,7 @@ describe("project documents", () => {
 		fs.copyFileSync(pdfSample, path.join(docs, "paper.pdf"))
 		await writeDocx(
 			path.join(docs, "spec.docx"),
-			`<w:p>${run("Introduction text")}</w:p>${heading("Reversal &amp; retry")}<w:p>${run("Send the reversal after 30 seconds.")}</w:p><w:tbl><w:tr>${cell("Code")}${cell("91")}</w:tr></w:tbl>`,
+			`<w:p>${run("Introduction text")}</w:p>${heading("Reversal &amp; retry")}<w:p>${run("Send the reversal after 30 seconds if a &lt; b.")}</w:p><w:tbl><w:tr>${cell("Code")}${cell("91")}</w:tr></w:tbl>`,
 		)
 		const workbook = new ExcelJS.Workbook()
 		workbook.addWorksheet("Limits").addRow(["Contactless", 5000])
@@ -94,7 +94,9 @@ describe("project documents", () => {
 		expect(error).toBeUndefined()
 		expect(sections.map(({ label }) => label)).toEqual(["section 1", 'section 2, "Reversal & retry"'])
 		expect(sections[1].text).toContain("after 30 seconds")
+		expect(sections[1].text).toContain("if a < b.")
 		expect(sections[1].text).toContain("Code | 91")
+		expect(sections[1].text).not.toMatch(/<\/?[a-z]/)
 	})
 
 	it("keeps the sheets of an Excel file", async () => {

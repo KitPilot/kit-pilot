@@ -107,10 +107,15 @@ function splitHtml(html: string): TitledPart[] {
 }
 
 function htmlToText(html: string): string {
-	return html
-		.replace(/(<\/p>\s*)?<\/t[dh]>/g, " | ")
-		.replace(/<\/(p|tr|li)>|<br\s*\/?>/g, "\n")
-		.replace(/<[^>]+>/g, "")
+	const withBreaks = html.replace(/(<\/p>\s*)?<\/t[dh]>/g, " | ").replace(/<\/(p|tr|li)>|<br\s*\/?>/g, "\n")
+
+	// Remove each tag. No "<" character stays, also when a tag is not complete.
+	const text = withBreaks
+		.split("<")
+		.map((part, index) => (index === 0 ? part : part.slice(part.indexOf(">") + 1)))
+		.join("")
+
+	return text
 		.replace(/&lt;/g, "<")
 		.replace(/&gt;/g, ">")
 		.replace(/&quot;/g, '"')
