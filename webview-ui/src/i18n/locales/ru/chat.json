@@ -219,6 +219,7 @@
 	},
 	"commandOutput": "Вывод команды",
 	"commandExecution": {
+		"canReadBlockedFile": "Эта команда может прочитать файл, который блокирует .kitpilotignore. Проверьте её перед одобрением.",
 		"running": "Выполняется",
 		"abort": "Прервать",
 		"pid": "PID: {{pid}}",

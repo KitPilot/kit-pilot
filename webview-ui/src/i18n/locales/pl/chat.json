@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Wyjście polecenia",
 	"commandExecution": {
+		"canReadBlockedFile": "To polecenie może odczytać plik, który blokuje .kitpilotignore. Sprawdź je przed zatwierdzeniem.",
 		"running": "Wykonywanie",
 		"abort": "Przerwij",
 		"pid": "PID: {{pid}}",

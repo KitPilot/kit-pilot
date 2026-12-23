@@ -219,6 +219,7 @@
 	},
 	"commandOutput": "Commando-uitvoer",
 	"commandExecution": {
+		"canReadBlockedFile": "Deze opdracht kan een bestand lezen dat .kitpilotignore blokkeert. Controleer de opdracht voordat je deze goedkeurt.",
 		"running": "Lopend",
 		"abort": "Afbreken",
 		"pid": "PID: {{pid}}",

@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "कमांड आउटपुट",
 	"commandExecution": {
+		"canReadBlockedFile": "यह कमांड ऐसी फ़ाइल पढ़ सकता है जिसे .kitpilotignore ब्लॉक करता है। स्वीकृति देने से पहले इसे जाँचें।",
 		"abort": "रद्द करें",
 		"running": "चल रहा है",
 		"pid": "पीआईडी: {{pid}}",

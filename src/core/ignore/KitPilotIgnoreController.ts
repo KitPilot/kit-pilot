@@ -5,6 +5,8 @@ import fsSync from "fs"
 import ignore, { Ignore } from "ignore"
 import * as vscode from "vscode"
 
+import { checkCommandAccess, type CommandAccessResult } from "./command-access"
+
 export const LOCK_TEXT_SYMBOL = "\u{1F512}"
 
 const KITPILOT_IGNORE_FILENAME = ".kitpilotignore"
@@ -14,6 +16,9 @@ const LEGACY_IGNORE_FILENAME = ".rooignore"
 /**
  * Controls LLM access to files by enforcing ignore patterns.
  * Reads either `.kitpilotignore` (preferred) or the legacy `.rooignore` from the workspace root.
+ *
+ * This class controls the context of the model. It is not a sandbox: a program that a
+ * command starts can open any file that the user can open.
  */
 export class KitPilotIgnoreController {
 	private cwd: string
@@ -21,6 +26,8 @@ export class KitPilotIgnoreController {
 	private disposables: vscode.Disposable[] = []
 	private activeIgnoreFilename: string = KITPILOT_IGNORE_FILENAME
 	kitpilotIgnoreContent: string | undefined
+	/** An ignore file exists, but its rules are not known. */
+	private rulesUnavailable = false
 
 	constructor(cwd: string) {
 		this.cwd = cwd
@@ -49,29 +56,32 @@ export class KitPilotIgnoreController {
 
 	private async loadKitPilotIgnore(): Promise<void> {
 		try {
-			this.ignoreInstance = ignore()
 			const kitpilotPath = path.join(this.cwd, KITPILOT_IGNORE_FILENAME)
 			const legacyPath = path.join(this.cwd, LEGACY_IGNORE_FILENAME)
 
-			let activePath: string | undefined
+			let activeFilename: string | undefined
 			if (await fileExistsAtPath(kitpilotPath)) {
-				activePath = kitpilotPath
-				this.activeIgnoreFilename = KITPILOT_IGNORE_FILENAME
+				activeFilename = KITPILOT_IGNORE_FILENAME
 			} else if (await fileExistsAtPath(legacyPath)) {
-				activePath = legacyPath
-				this.activeIgnoreFilename = LEGACY_IGNORE_FILENAME
+				activeFilename = LEGACY_IGNORE_FILENAME
 			}
 
-			if (activePath) {
-				const content = await fs.readFile(activePath, "utf8")
-				this.kitpilotIgnoreContent = content
-				this.ignoreInstance.add(content)
-				this.ignoreInstance.add(this.activeIgnoreFilename)
-			} else {
-				this.kitpilotIgnoreContent = undefined
-				this.activeIgnoreFilename = KITPILOT_IGNORE_FILENAME
+			// Build the new rules first. The old rules apply until the new rules are complete.
+			const rules = ignore()
+			let content: string | undefined
+			if (activeFilename) {
+				content = await fs.readFile(path.join(this.cwd, activeFilename), "utf8")
+				rules.add(content)
+				rules.add(activeFilename)
 			}
+
+			this.ignoreInstance = rules
+			this.kitpilotIgnoreContent = content
+			this.activeIgnoreFilename = activeFilename ?? KITPILOT_IGNORE_FILENAME
+			this.rulesUnavailable = false
 		} catch (error) {
+			// Keep the old rules. If there are no old rules, block access.
+			this.rulesUnavailable = !this.kitpilotIgnoreContent
 			console.error("Unexpected error loading ignore file:", error)
 		}
 	}
@@ -83,88 +93,94 @@ export class KitPilotIgnoreController {
 	 * @returns true if file is accessible, false if ignored
 	 */
 	validateAccess(filePath: string): boolean {
+		if (this.rulesUnavailable) {
+			return false
+		}
 		// Always allow access if .kitpilotignore does not exist
 		if (!this.kitpilotIgnoreContent) {
 			return true
 		}
 		try {
 			const absolutePath = path.resolve(this.cwd, filePath)
+			const realPath = this.resolveRealPath(absolutePath)
 
-			// Follow symlinks to get the real path
-			let realPath: string
-			try {
-				realPath = fsSync.realpathSync(absolutePath)
-			} catch {
-				// If realpath fails (file doesn't exist, broken symlink, etc.),
-				// use the original path
-				realPath = absolutePath
-			}
+			// The workspace can be open through a symlink. Thus compare the real path
+			// with the real workspace path also.
+			const relativePaths = [
+				path.relative(this.cwd, absolutePath),
+				path.relative(this.cwd, realPath),
+				path.relative(this.resolveRealPath(this.cwd), realPath),
+			]
 
-			// Convert real path to relative for .kitpilotignore checking
-			const relativePath = path.relative(this.cwd, realPath).toPosix()
-
-			// Check if the real path is ignored
-			return !this.ignoreInstance.ignores(relativePath)
+			return !relativePaths.some((relativePath) => this.isIgnored(relativePath))
 		} catch (error) {
-			// Allow access to files outside cwd or on errors (backward compatibility)
+			console.error("Error checking file access:", error)
+			return false
+		}
+	}
+
+	private resolveRealPath(absolutePath: string): string {
+		try {
+			return fsSync.realpathSync(absolutePath)
+		} catch {
+			// The file does not exist, or the symlink is broken.
+			return absolutePath
+		}
+	}
+
+	private isIgnored(relativePath: string): boolean {
+		const posixPath = relativePath.toPosix()
+		// The rules apply only to paths in the workspace.
+		if (!ignore.isPathValid(posixPath)) {
+			return false
+		}
+		return this.ignoreInstance.ignores(posixPath)
+	}
+
+	/**
+	 * Check a terminal command against the ignore rules.
+	 * @param command - The command to check
+	 * @param commandCwd - The directory in which the command starts. The default is the workspace.
+	 */
+	checkCommand(command: string, commandCwd?: string): CommandAccessResult {
+		if (this.rulesUnavailable) {
+			return { decision: "ask", path: this.activeIgnoreFilename }
+		}
+		if (!this.kitpilotIgnoreContent) {
+			return { decision: "allow" }
+		}
+		try {
+			return checkCommandAccess(command, {
+				cwd: path.resolve(this.cwd, commandCwd ?? ""),
+				isBlocked: (absolutePath) => !this.validateAccess(absolutePath) || !this.validateContents(absolutePath),
+			})
+		} catch (error) {
+			console.error("Error checking command access:", error)
+			return { decision: "ask", path: command }
+		}
+	}
+
+	/** A rule such as `private/` matches a directory only if the path ends with a slash. */
+	private validateContents(absolutePath: string): boolean {
+		const relativePath = path.relative(this.cwd, absolutePath)
+		if (!relativePath) {
+			return true
+		}
+		try {
+			return !fsSync.statSync(absolutePath).isDirectory() || !this.isIgnored(`${relativePath}/`)
+		} catch {
 			return true
 		}
 	}
 
 	/**
-	 * Check if a terminal command should be allowed to execute based on file access patterns
+	 * Get the blocked file that a terminal command reads.
 	 * @param command - Terminal command to validate
-	 * @returns path of file that is being accessed if it is being accessed, undefined if command is allowed
+	 * @returns path of the blocked file, or undefined if the command does not clearly read one
 	 */
-	validateCommand(command: string): string | undefined {
-		// Always allow if no .kitpilotignore exists
-		if (!this.kitpilotIgnoreContent) {
-			return undefined
-		}
-
-		// Split command into parts and get the base command
-		const parts = command.trim().split(/\s+/)
-		const baseCommand = parts[0].toLowerCase()
-
-		// Commands that read file contents
-		const fileReadingCommands = [
-			// Unix commands
-			"cat",
-			"less",
-			"more",
-			"head",
-			"tail",
-			"grep",
-			"awk",
-			"sed",
-			// PowerShell commands and aliases
-			"get-content",
-			"gc",
-			"type",
-			"select-string",
-			"sls",
-		]
-
-		if (fileReadingCommands.includes(baseCommand)) {
-			// Check each argument that could be a file path
-			for (let i = 1; i < parts.length; i++) {
-				const arg = parts[i]
-				// Skip command flags/options (both Unix and PowerShell style)
-				if (arg.startsWith("-") || arg.startsWith("/")) {
-					continue
-				}
-				// Ignore PowerShell parameter names
-				if (arg.includes(":")) {
-					continue
-				}
-				// Validate file access
-				if (!this.validateAccess(arg)) {
-					return arg
-				}
-			}
-		}
-
-		return undefined
+	validateCommand(command: string, commandCwd?: string): string | undefined {
+		const result = this.checkCommand(command, commandCwd)
+		return result.decision === "block" ? result.path : undefined
 	}
 
 	/**

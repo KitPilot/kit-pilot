@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Befehlsausgabe",
 	"commandExecution": {
+		"canReadBlockedFile": "Dieser Befehl kann eine Datei lesen, die .kitpilotignore blockiert. Prüfe ihn, bevor du ihn genehmigst.",
 		"abort": "Abbrechen",
 		"running": "Wird ausgeführt",
 		"pid": "PID: {{pid}}",

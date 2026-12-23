@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Komut Çıktısı",
 	"commandExecution": {
+		"canReadBlockedFile": "Bu komut, .kitpilotignore tarafından engellenen bir dosyayı okuyabilir. Onaylamadan önce inceleyin.",
 		"running": "Çalışıyor",
 		"abort": "İptal Et",
 		"pid": "PID: {{pid}}",

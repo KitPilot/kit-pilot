@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Sortida de la comanda",
 	"commandExecution": {
+		"canReadBlockedFile": "Aquesta ordre pot llegir un fitxer que .kitpilotignore bloqueja. Examina-la abans d'aprovar-la.",
 		"abort": "Avortar",
 		"running": "En execució",
 		"pid": "PID: {{pid}}",

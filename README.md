@@ -38,6 +38,16 @@ KitPilot strips all of that out:
 
 Semantic `codebase_search` is supported via local [Ollama](https://ollama.ai/) embeddings. No external API keys required. Install Ollama, pull an embedding model (e.g. `nomic-embed-text`), and point KitPilot at it in settings. Indexing is off by default — KitPilot works without it, falling back to grep and file listings.
 
+## Blocked Files
+
+To keep files out of the context of the model, add a `.kitpilotignore` file to the root of your workspace. It uses the same syntax as `.gitignore`.
+
+- The file tools of KitPilot cannot open a blocked file.
+- KitPilot refuses a terminal command that clearly reads a blocked file, for example `cat .env`.
+- If a command can read a blocked file but KitPilot cannot be sure, KitPilot asks you first. It asks even if you auto-approve commands.
+
+`.kitpilotignore` is not a sandbox. A script or a program can still open a blocked file, and KitPilot cannot always see this in the command. Do not keep production secrets in a workspace that you open with KitPilot.
+
 ## Requirements
 
 - VS Code 1.107 or later

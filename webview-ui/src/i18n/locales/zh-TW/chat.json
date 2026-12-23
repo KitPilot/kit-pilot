@@ -270,6 +270,7 @@
 	},
 	"commandOutput": "命令輸出",
 	"commandExecution": {
+		"canReadBlockedFile": "此命令可能會讀取 .kitpilotignore 封鎖的檔案。請在核准前檢查。",
 		"abort": "中止",
 		"running": "執行中",
 		"pid": "PID: {{pid}}",

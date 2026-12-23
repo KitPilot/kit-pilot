@@ -224,6 +224,7 @@
 	},
 	"commandOutput": "Kết quả lệnh",
 	"commandExecution": {
+		"canReadBlockedFile": "Lệnh này có thể đọc một tệp mà .kitpilotignore chặn. Hãy kiểm tra trước khi phê duyệt.",
 		"running": "Đang chạy",
 		"abort": "Hủy bỏ",
 		"pid": "PID: {{pid}}",

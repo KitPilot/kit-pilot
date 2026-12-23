@@ -1660,6 +1660,7 @@ export const ChatRowContent = ({
 							text={message.text}
 							icon={icon}
 							title={title}
+							isProtected={message.isProtected}
 						/>
 					)
 				case "use_mcp_server":

@@ -275,6 +275,7 @@
 	},
 	"commandOutput": "Keluaran Perintah",
 	"commandExecution": {
+		"canReadBlockedFile": "Perintah ini dapat membaca file yang diblokir oleh .kitpilotignore. Periksa sebelum Anda menyetujuinya.",
 		"abort": "Batalkan",
 		"running": "Menjalankan",
 		"pid": "PID: {{pid}}",
