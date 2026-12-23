@@ -32,6 +32,10 @@ const MAX_COMPRESSED_MB = 22
 /** Bundles without which the extension cannot run. */
 const REQUIRED_FILES = [
 	"extension/dist/extension.js",
+	"extension/dist/document-parsers.js",
+	"extension/dist/tiktoken.js",
+	"extension/dist/tiktoken_bg.wasm",
+	"extension/dist/workers/countTokens.js",
 	"extension/webview-ui/build/assets/index.js",
 	"extension/changelog.md",
 ]

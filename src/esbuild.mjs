@@ -126,7 +126,10 @@ async function main() {
 		// Tells `document-parsers-loader.ts` that the parsers are a separate
 		// bundle. The check becomes constant, so esbuild drops the import of the
 		// source module and the document libraries stay out of this entry.
-		define: { "process.env.KITPILOT_BUNDLED_PARSERS": '"1"' },
+		define: {
+			"process.env.KITPILOT_BUNDLED_PARSERS": '"1"',
+			"process.env.KITPILOT_BUNDLED_TIKTOKEN": '"tiktoken.js"',
+		},
 	}
 
 	/**
@@ -144,27 +147,51 @@ async function main() {
 	}
 
 	/**
+	 * The token counter has a vocabulary of 2 MB and compiles a WASM file when it
+	 * loads. `utils/tiktoken-loader.ts` requires this bundle on demand.
+	 *
+	 * @type {import('esbuild').BuildOptions}
+	 */
+	const tiktokenConfig = {
+		...buildOptions,
+		entryPoints: ["utils/tiktoken.ts"],
+		outfile: "dist/tiktoken.js",
+	}
+
+	/**
 	 * @type {import('esbuild').BuildOptions}
 	 */
 	const workerConfig = {
 		...buildOptions,
 		entryPoints: ["workers/countTokens.ts"],
 		outdir: "dist/workers",
+		define: { "process.env.KITPILOT_BUNDLED_TIKTOKEN": '"../tiktoken.js"' },
 	}
 
-	const [extensionCtx, workerCtx, documentParsersCtx] = await Promise.all([
+	const [extensionCtx, workerCtx, documentParsersCtx, tiktokenCtx] = await Promise.all([
 		esbuild.context(extensionConfig),
 		esbuild.context(workerConfig),
 		esbuild.context(documentParsersConfig),
+		esbuild.context(tiktokenConfig),
 	])
 
 	if (watch) {
-		await Promise.all([extensionCtx.watch(), workerCtx.watch(), documentParsersCtx.watch()])
+		await Promise.all([extensionCtx.watch(), workerCtx.watch(), documentParsersCtx.watch(), tiktokenCtx.watch()])
 		copyLocales(srcDir, distDir)
 		setupLocaleWatcher(srcDir, distDir)
 	} else {
-		await Promise.all([extensionCtx.rebuild(), workerCtx.rebuild(), documentParsersCtx.rebuild()])
-		await Promise.all([extensionCtx.dispose(), workerCtx.dispose(), documentParsersCtx.dispose()])
+		await Promise.all([
+			extensionCtx.rebuild(),
+			workerCtx.rebuild(),
+			documentParsersCtx.rebuild(),
+			tiktokenCtx.rebuild(),
+		])
+		await Promise.all([
+			extensionCtx.dispose(),
+			workerCtx.dispose(),
+			documentParsersCtx.dispose(),
+			tiktokenCtx.dispose(),
+		])
 	}
 }
 

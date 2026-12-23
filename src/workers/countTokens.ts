@@ -2,12 +2,13 @@ import workerpool from "workerpool"
 
 import { Anthropic } from "@anthropic-ai/sdk"
 
-import { tiktoken } from "../utils/tiktoken"
+import { loadTiktoken } from "../utils/tiktoken-loader"
 
 import { type CountTokensResult } from "./types"
 
 async function countTokens(content: Anthropic.Messages.ContentBlockParam[]): Promise<CountTokensResult> {
 	try {
+		const { tiktoken } = await loadTiktoken()
 		const count = await tiktoken(content)
 		return { success: true, count }
 	} catch (error) {

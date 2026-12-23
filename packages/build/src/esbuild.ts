@@ -124,17 +124,6 @@ export function copyWasms(srcDir: string, distDir: string): void {
 
 	console.log(`[copyWasms] Copied tiktoken WASMs to ${distDir}`)
 
-	// Also copy Tiktoken WASMs to the workers directory.
-	const workersDir = path.join(distDir, "workers")
-	fs.mkdirSync(workersDir, { recursive: true })
-
-	fs.copyFileSync(
-		path.join(nodeModulesDir, "tiktoken", "lite", "tiktoken_bg.wasm"),
-		path.join(workersDir, "tiktoken_bg.wasm"),
-	)
-
-	console.log(`[copyWasms] Copied tiktoken WASMs to ${workersDir}`)
-
 	// Main tree-sitter WASM file.
 	fs.copyFileSync(
 		path.join(nodeModulesDir, "web-tree-sitter", "tree-sitter.wasm"),
