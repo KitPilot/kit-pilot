@@ -2,6 +2,9 @@
 	"$schema": "https://turbo.build/schema.json",
 	"extends": ["//"],
 	"tasks": {
+		"test": {
+			"dependsOn": ["@kit-pilot/types#build", "kit-pilot#bundle"]
+		},
 		"build": {
 			"outputs": ["../src/webview-ui/**"]
 		},
