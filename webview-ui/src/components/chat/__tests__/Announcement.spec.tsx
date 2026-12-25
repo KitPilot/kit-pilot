@@ -102,10 +102,10 @@ describe("welcome message in the locale files", () => {
 
 	it("names Roo Code as the origin, and has no text from the last release of Roo Code", () => {
 		expect(Object.keys(locales).length).toBeGreaterThan(1)
-		for (const [file, { default: chat }] of Object.entries(locales)) {
-			expect(JSON.stringify(chat), file).not.toMatch(/roomote|zoocode/i)
+		for (const { default: chat } of Object.values(locales)) {
+			expect(JSON.stringify(chat)).not.toMatch(/roomote|zoocode/i)
 			if (chat.announcement.welcome) {
-				expect(chat.announcement.welcome.intro, file).toContain("<rooCodeLink>Roo Code</rooCodeLink>")
+				expect(chat.announcement.welcome.intro).toContain("<rooCodeLink>Roo Code</rooCodeLink>")
 			}
 		}
 	})

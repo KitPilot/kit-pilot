@@ -1,5 +1,18 @@
 # KitPilot Changelog
 
+## 0.2.24
+
+### Added
+
+- **The task review now has its own window above the chat box.** Before, the review showed one line of progress, and the answers were under each point. Now you can read the full discussion between the reviewer and the task model, and see which files each model read. You can change the height of the window or minimize it. After your decision, the window closes, and the card in the chat can open the discussion again.
+- **The ID of a review point now has a tooltip.** Move the mouse over an ID, for example F2 or C1, to see what the point says.
+- **You can now stop a review and start it again.** Before, you could stop only the discussion.
+
+### Fixed
+
+- **The welcome message is now correct in all languages.** Before, 17 languages showed an old Roo Code message. It said that this was the last version and that there would be no more fixes. That is not true for KitPilot. Now these languages show the correct message in English. The message also names Roo Code as the project that KitPilot comes from.
+- **The Review button now fits in a narrow panel.** Before, the panel cut off the end of the button when the name of the model was long.
+
 ## 0.2.23
 
 ### Added
