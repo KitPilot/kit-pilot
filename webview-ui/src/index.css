@@ -749,6 +749,23 @@ input[cmdk-input]:focus {
 	}
 }
 
+/* ---------- KitPilot review window ---------- */
+
+/*
+ * A warm outline, so the window is easy to tell from the blue and green chat
+ * box below it. The color comes from the theme, so it has contrast in a light
+ * theme too.
+ */
+.kitpilot-review-window {
+	--kitpilot-review-outline: var(--vscode-charts-orange, #d18616);
+	border: 1.5px solid var(--kitpilot-review-outline);
+	box-shadow: 0 0 16px -4px color-mix(in srgb, var(--kitpilot-review-outline) 45%, transparent);
+}
+
+.kitpilot-review-window__grip {
+	background: color-mix(in srgb, var(--kitpilot-review-outline) 60%, transparent);
+}
+
 /* ---------- KitPilot chat input box ---------- */
 
 /*
