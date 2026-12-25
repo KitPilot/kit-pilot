@@ -76,6 +76,8 @@ export interface RunReviewerOptions {
 	/** Called after each request with its usage. */
 	onUsage(usage: RequestUsage): void
 	onProgress(progress: string): void
+	/** Called with the text that the model writes next to its tool calls. */
+	onText?(text: string): void
 	maxRequests?: number
 }
 
@@ -205,6 +207,8 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<RunAgent
 			return { outcome: "failed", error: error instanceof Error ? error.message : String(error) }
 		}
 		if (options.isCancelled?.()) return { outcome: "stopped", reason: "cancelled" }
+
+		if (text.trim()) options.onText?.(text.trim())
 
 		const assistant: any[] = []
 		if (text.trim()) assistant.push({ type: "text", text })

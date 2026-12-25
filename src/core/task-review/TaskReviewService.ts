@@ -6,6 +6,9 @@ import {
 	type ClineMessage,
 	type ProviderSettings,
 	type TaskReviewDeliberation,
+	type TaskReviewPhase,
+	MAX_REVIEW_LOG_ENTRIES,
+	MAX_REVIEW_LOG_TEXT,
 	getApiProtocol,
 	getModelId,
 	getReviewPoints,
@@ -95,6 +98,17 @@ function reviewMessages(task: Task): Array<{ message: ClineMessage; record: Task
 	return result
 }
 
+/** Adds one entry to the log of the review. The log has a limit, because KitPilot saves it with the task. */
+function addToLog(record: TaskReviewRecord, phase: TaskReviewPhase, kind: "step" | "text", text: string): void {
+	const log = (record.log ??= [])
+	if (log.length >= MAX_REVIEW_LOG_ENTRIES) return
+	log.push({
+		phase,
+		kind,
+		text: text.length > MAX_REVIEW_LOG_TEXT ? `${text.slice(0, MAX_REVIEW_LOG_TEXT)}…` : text,
+	})
+}
+
 /** The number of reviews of a task that completed. Failed and cancelled reviews do not count. */
 export function countCompletedReviews(messages: ClineMessage[]): number {
 	return messages.filter((message) => parseReviewRecord(message)?.status === "done").length
@@ -149,7 +163,7 @@ export class TaskReviewService implements vscode.Disposable {
 		if (this.running.has(task.taskId) || !task.isAskPending(askTs)) return false
 		if (countCompletedReviews(task.clineMessages) >= MAX_COMPLETED_REVIEWS) return false
 		const existing = reviewMessages(task).find(({ record }) => record.askTs === askTs)
-		return !existing || existing.record.status === "failed"
+		return !existing || existing.record.status === "failed" || existing.record.status === "cancelled"
 	}
 
 	/** Starts the review in `auto` mode, after the completion prompt shows. */
@@ -259,6 +273,11 @@ export class TaskReviewService implements vscode.Disposable {
 				},
 				onProgress: (progress) => {
 					record.progress = progress
+					addToLog(record, "review", "step", progress)
+					void save()
+				},
+				onText: (text) => {
+					addToLog(record, "review", "text", text)
 					void save()
 				},
 			})
@@ -520,10 +539,11 @@ export class TaskReviewService implements vscode.Disposable {
 		return reviewMessages(task).find(({ message }) => message.ts === reviewTs)
 	}
 
-	/** Retry a failed review or a failed discussion. It updates the same message. */
+	/** Retry a failed or stopped review, or a failed discussion. It updates the same message. */
 	async retry(task: Task, reviewTs: number): Promise<void> {
 		const found = this.find(task, reviewTs)
-		if (found?.record.status === "failed") await this.start(task, found.record.askTs)
+		if (found?.record.status === "failed" || found?.record.status === "cancelled")
+			await this.start(task, found.record.askTs)
 		else if (found?.record.status === "done" && found.record.deliberation?.status === "failed") {
 			await this.discuss(task, reviewTs)
 		}
@@ -631,6 +651,10 @@ export class TaskReviewService implements vscode.Disposable {
 			rulings: [],
 		}
 		record.deliberation = deliberation
+		// Remove the entries of the steps that run again.
+		record.log = record.log?.filter(
+			({ phase }) => phase === "review" || (phase === "answer" && deliberation.responses.length > 0),
+		)
 
 		const save = async () => {
 			message.text = JSON.stringify(record)
@@ -668,7 +692,7 @@ export class TaskReviewService implements vscode.Disposable {
 				deliberation.progress = "The task model answers the review"
 				await save()
 
-				const answer = await this.runStep(task, record, author, authorSettings, save, isCancelled, {
+				const answer = await this.runStep(task, record, "answer", author, authorSettings, save, isCancelled, {
 					systemPrompt: AUTHOR_SYSTEM_PROMPT,
 					tools: AUTHOR_TOOLS,
 					submit: { name: "submit_response", parse: (args) => parseSubmitResponse(args, pointIds) },
@@ -690,6 +714,7 @@ export class TaskReviewService implements vscode.Disposable {
 				const ruling = await this.runStep(
 					task,
 					record,
+					"ruling",
 					reviewer.handler,
 					reviewer.settings,
 					save,
@@ -735,6 +760,7 @@ export class TaskReviewService implements vscode.Disposable {
 	private runStep<T>(
 		task: Task,
 		record: TaskReviewRecord,
+		phase: TaskReviewPhase,
 		handler: ApiHandler,
 		settings: ProviderSettings,
 		save: () => Promise<void>,
@@ -761,6 +787,11 @@ export class TaskReviewService implements vscode.Disposable {
 			},
 			onProgress: (progress) => {
 				if (record.deliberation?.status === "running") record.deliberation.progress = progress
+				addToLog(record, phase, "step", progress)
+				void save()
+			},
+			onText: (text) => {
+				addToLog(record, phase, "text", text)
 				void save()
 			},
 		})

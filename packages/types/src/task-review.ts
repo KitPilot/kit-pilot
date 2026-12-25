@@ -56,6 +56,21 @@ export interface TaskReviewReviewer {
 	id?: string
 }
 
+/** The part of the review in which a model worked. */
+export type TaskReviewPhase = "review" | "answer" | "ruling"
+
+/** One thing that a model did or wrote while it worked, for the review window. */
+export interface TaskReviewLogEntry {
+	phase: TaskReviewPhase
+	/** `step`: a read, a search or a list. It never holds the content of a file. `text`: a message of the model. */
+	kind: "step" | "text"
+	text: string
+}
+
+/** The limits of the log, so the review message stays small. */
+export const MAX_REVIEW_LOG_ENTRIES = 200
+export const MAX_REVIEW_LOG_TEXT = 2_000
+
 export interface TaskReviewRecord {
 	/** The `ts` of the reviewed `completion_result` ask. */
 	askTs: number
@@ -87,6 +102,8 @@ export interface TaskReviewRecord {
 	selected?: string[]
 	/** The discussion between the task model and the reviewer. */
 	deliberation?: TaskReviewDeliberation
+	/** What the models did and wrote, oldest first. A review before 0.2.24 has no log. */
+	log?: TaskReviewLogEntry[]
 	/** The IDs of the points that "Fix selected" sent to the task model. */
 	sentIds?: string[]
 }

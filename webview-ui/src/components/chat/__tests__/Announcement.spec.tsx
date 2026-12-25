@@ -26,14 +26,13 @@ vi.mock("@vscode/webview-ui-toolkit/react", () => ({
 
 vi.mock("react-i18next", () => ({
 	Trans: ({ i18nKey, components }: { i18nKey: string; components?: Record<string, React.ReactElement> }) => {
-		if (i18nKey === "chat:announcement.finalRelease.intro") {
+		if (i18nKey === "chat:announcement.welcome.intro") {
 			return (
 				<span>
 					KitPilot is a fork of{" "}
-					{components?.announcementLink && React.cloneElement(components.announcementLink, {}, "KitPilot")}{" "}
-					running on{" "}
-					{components?.roomoteLink &&
-						React.cloneElement(components.roomoteLink, {}, "the VS Code Language Model API")}
+					{components?.rooCodeLink && React.cloneElement(components.rooCodeLink, {}, "Roo Code")} running on{" "}
+					{components?.modelApiLink &&
+						React.cloneElement(components.modelApiLink, {}, "the VS Code Language Model API")}
 					.
 				</span>
 			)
@@ -47,11 +46,11 @@ vi.mock("@src/i18n/TranslationContext", () => ({
 	useAppTranslation: () => ({
 		t: (key: string, options?: { version?: string }) => {
 			const translations: Record<string, string> = {
-				"chat:announcement.finalRelease.title": `Welcome to KitPilot ${options?.version ?? ""}`.trim(),
-				"chat:announcement.finalRelease.continuity":
+				"chat:announcement.welcome.title": `Welcome to KitPilot ${options?.version ?? ""}`.trim(),
+				"chat:announcement.welcome.continuity":
 					"If your organization permits GitHub Copilot, you can use KitPilot.",
-				"chat:announcement.finalRelease.alternatives": "Full agentic workflows are supported.",
-				"chat:announcement.finalRelease.signoff": "Happy coding!",
+				"chat:announcement.welcome.alternatives": "Full agentic workflows are supported.",
+				"chat:announcement.welcome.signoff": "Happy coding!",
 			}
 
 			return translations[key] ?? key
@@ -74,9 +73,9 @@ describe("Announcement", () => {
 	it("renders the external links", () => {
 		render(<Announcement hideAnnouncement={vi.fn()} />)
 
-		expect(screen.getByRole("link", { name: "KitPilot" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Roo Code" })).toHaveAttribute(
 			"href",
-			"https://github.com/KitPilot/kit-pilot",
+			"https://github.com/RooCodeInc/Roo-Code",
 		)
 		expect(screen.getByRole("link", { name: "the VS Code Language Model API" })).toHaveAttribute(
 			"href",
@@ -92,5 +91,22 @@ describe("Announcement", () => {
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
 
 		expect(hideAnnouncement).toHaveBeenCalled()
+	})
+})
+
+describe("welcome message in the locale files", () => {
+	const locales = import.meta.glob<{ default: { announcement: { welcome?: { intro: string } } } }>(
+		"../../../i18n/locales/*/chat.json",
+		{ eager: true },
+	)
+
+	it("names Roo Code as the origin, and has no text from the last release of Roo Code", () => {
+		expect(Object.keys(locales).length).toBeGreaterThan(1)
+		for (const { default: chat } of Object.values(locales)) {
+			expect(JSON.stringify(chat)).not.toMatch(/roomote|zoocode/i)
+			if (chat.announcement.welcome) {
+				expect(chat.announcement.welcome.intro).toContain("<rooCodeLink>Roo Code</rooCodeLink>")
+			}
+		}
 	})
 })

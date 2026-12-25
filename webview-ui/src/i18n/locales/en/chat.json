@@ -389,9 +389,9 @@
 	"announcement": {
 		"title": "KitPilot {{version}} Released",
 		"support": "Please support KitPilot by starring us on <githubLink>GitHub</githubLink>.",
-		"finalRelease": {
+		"welcome": {
 			"title": "Welcome to KitPilot",
-			"intro": "KitPilot is a streamlined agentic coding assistant for Copilot users. It is a fork of <announcementLink>KitPilot</announcementLink>, slimmed down to run exclusively on <roomoteLink>GitHub Copilot's VS Code Language Model API</roomoteLink> — no separate API keys, no third-party providers.",
+			"intro": "KitPilot is a streamlined agentic coding assistant for Copilot users. It is a fork of <rooCodeLink>Roo Code</rooCodeLink>, slimmed down to run exclusively on <modelApiLink>GitHub Copilot's VS Code Language Model API</modelApiLink> — no separate API keys, no third-party providers.",
 			"continuity": "If your organization permits GitHub Copilot, you can use KitPilot. The provider integration, code indexing dependencies, and image-generation tooling that other extensions require have been removed.",
 			"alternatives": "Full agentic workflows are supported: multi-mode chat (Architect, Code, Ask, Debug, Orchestrator), file edits, terminal execution, semantic codebase search via local Ollama embeddings, MCP servers, and custom slash commands.",
 			"signoff": "Happy coding!"
@@ -546,7 +546,8 @@
 		},
 		"running": "The review is in progress",
 		"sameModel": "No model of a different family is available. The model that did the task reviews it.",
-		"cancelled": "Cancelled: the task continued.",
+		"cancelled": "The review stopped before it was complete.",
+		"stopped": "You stopped the review.",
 		"failed": "The review did not complete.",
 		"retry": "Retry",
 		"noDiff": "No diff was available. The review used the tool calls of the task only.",
@@ -581,8 +582,6 @@
 			"sameFamily": "This model is of the same family as the task model. It can miss the same errors.",
 			"note": "The model that you select becomes the default reviewer for all tasks. Select Review to start."
 		},
-		"supportedClaims": "Supported claims",
-		"points": "Points to fix",
 		"selectPoint": "Select point {{id}}",
 		"discuss": "Discuss",
 		"fixSelected": "Fix selected ({{count}})",
@@ -596,13 +595,44 @@
 			"stop": "Stop",
 			"failed": "The discussion did not complete.",
 			"cancelled": "The discussion stopped.",
-			"done": "The discussion is complete. The selection now shows the points that are agreed or that still stand.",
 			"taskModel": "Task model",
-			"reviewer": "Reviewer",
-			"agree": "agrees",
-			"disagree": "disagrees",
-			"withdrawn": "withdrawn",
-			"stands": "stands"
+			"reviewer": "Reviewer"
+		},
+		"window": {
+			"title": "Review",
+			"show": "Show the discussion",
+			"open": "Open the review window",
+			"minimize": "Minimize",
+			"close": "Close",
+			"larger": "Make larger",
+			"smaller": "Make smaller",
+			"height": "Height of the review window",
+			"fix": "Fix:",
+			"advisory": "optional",
+			"claim": "Claim of the task model: {{status}}",
+			"finding": {
+				"blocking": "Finding: fix this",
+				"advisory": "Finding: optional"
+			},
+			"role": {
+				"author": "task model",
+				"reviewer": "reviewer"
+			},
+			"status": {
+				"reviewing": "In progress",
+				"discussing": "Discussion",
+				"toFix": "{{count}} to fix",
+				"stopped": "Stopped",
+				"closed": "Closed"
+			},
+			"steps_one": "{{count}} step",
+			"steps_other": "{{count}} steps",
+			"supported_one": "{{count}} claim is supported",
+			"supported_other": "{{count}} claims are supported",
+			"agree": "I agree.",
+			"disagree": "I disagree.",
+			"withdrawn": "I withdraw this point.",
+			"stands": "This point stands."
 		}
 	}
 }

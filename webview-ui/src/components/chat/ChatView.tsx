@@ -43,6 +43,7 @@ import ProfileViolationWarning from "./ProfileViolationWarning"
 import { BudgetWarningBanner } from "./BudgetWarningBanner"
 import { CheckpointWarning } from "./CheckpointWarning"
 import { QueuedMessages } from "./QueuedMessages"
+import { ReviewWindow, useShownReview } from "./ReviewWindow"
 import { WorktreeSelector } from "./WorktreeSelector"
 import FileChangesPanel from "./FileChangesPanel"
 import { useScrollLifecycle } from "@src/hooks/useScrollLifecycle"
@@ -1629,7 +1630,15 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		vscode.postMessage({ type: "condenseTaskContextRequest", text: taskId })
 	}
 
-	const areButtonsVisible = showScrollToBottom || primaryButtonText || secondaryButtonText
+	// While the review window waits for a decision, its buttons replace Start New Task.
+	const { hidesTaskButtons } = useShownReview(messages)
+	const areButtonsVisible = showScrollToBottom || (!hidesTaskButtons && (primaryButtonText || secondaryButtonText))
+
+	const handleInputAreaHeightChange = () => {
+		if (isAtBottomRef.current && scrollPhaseRef.current !== "USER_BROWSING_HISTORY") {
+			scrollToBottomAuto()
+		}
+	}
 
 	return (
 		<div
@@ -1853,6 +1862,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 				</div>
 			)}
 			<KitPilotMascot active={isStreaming} label="Working…" />
+			{task && <ReviewWindow messages={messages} onHeightChange={handleInputAreaHeightChange} />}
 			<ChatTextArea
 				ref={textAreaRef}
 				inputValue={inputValue}
@@ -1865,11 +1875,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 				onSend={() => handleSendMessage(inputValue, selectedImages)}
 				onSelectImages={selectImages}
 				shouldDisableImages={shouldDisableImages}
-				onHeightChange={() => {
-					if (isAtBottomRef.current && scrollPhaseRef.current !== "USER_BROWSING_HISTORY") {
-						scrollToBottomAuto()
-					}
-				}}
+				onHeightChange={handleInputAreaHeightChange}
 				mode={mode}
 				setMode={setMode}
 				modeShortcutText={modeShortcutText}

@@ -216,6 +216,21 @@ describe("TaskReviewService", () => {
 		expect(reviewOf(task)[0].status).toBe("cancelled")
 	})
 
+	it("runs a stopped review again on Retry, while the completion prompt waits", async () => {
+		const task = createTask()
+		handlerMock.turns = [[{ type: "text", text: "Not done." }]]
+		const service = createService()
+		const running = service.start(task as any, 2)
+		service.stop(task as any)
+		await running
+		expect(reviewOf(task)[0].status).toBe("cancelled")
+
+		handlerMock.turns = [submit("approve")]
+		await service.retry(task as any, task.clineMessages.at(-1)!.ts)
+		expect(reviewOf(task)).toHaveLength(1)
+		expect(reviewOf(task)[0].status).toBe("done")
+	})
+
 	it("Request changes answers the prompt with the blocking findings", async () => {
 		handlerMock.turns = [
 			submit("changes_requested", [{ severity: "blocking", file: "a.ts", title: "Bug", detail: "Wrong." }]),
@@ -483,6 +498,32 @@ describe("TaskReviewService", () => {
 			await service.retry(task as any, reviewTs)
 			expect(handlerMock.calls.map((call) => call.role)).toEqual(["ruling"])
 			expect(reviewOf(task)[0].deliberation).toMatchObject({ status: "done" })
+		})
+
+		it("logs the steps and the texts of both models, and a retry replaces only the steps that run again", async () => {
+			const list = { type: "tool_call", id: "l", name: "list_files", arguments: '{"path":"."}' }
+			handlerMock.roles.review = [
+				[{ type: "text", text: "I check the files." }, list],
+				submit("changes_requested", findings),
+			]
+			const task = createTask()
+			const service = createService()
+			await service.start(task as any, 2)
+			const reviewTs = task.clineMessages.at(-1)!.ts
+			const logged = reviewOf(task)[0].log!
+			expect(logged[0]).toEqual({ phase: "review", kind: "text", text: "I check the files." })
+			const reviewEntries = logged.length
+
+			handlerMock.roles.author = [respond([{ id: "F1", position: "disagree", argument: "It is right." }])]
+			handlerMock.roles.author[0].unshift({ type: "text", text: "F1 is wrong." } as any)
+			handlerMock.roles.ruling = [[{ type: "text", text: "no tool" }]]
+			await service.discuss(task as any, reviewTs)
+			expect(reviewOf(task)[0].log!.some((entry) => entry.phase === "ruling")).toBe(true)
+
+			handlerMock.roles.ruling = [rule([{ id: "F1", ruling: "stands", reason: "Still wrong." }])]
+			await service.retry(task as any, reviewTs)
+			const log = reviewOf(task)[0].log!
+			expect(log.slice(reviewEntries)).toEqual([{ phase: "answer", kind: "text", text: "F1 is wrong." }])
 		})
 
 		it("stops the discussion when the completion prompt gets an answer", async () => {

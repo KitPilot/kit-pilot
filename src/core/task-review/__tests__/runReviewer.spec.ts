@@ -90,6 +90,16 @@ describe("runReviewer", () => {
 		expect(lastUser.content[0].content).toContain("1 | line one")
 	})
 
+	it("reports the text of the model next to its tool calls", async () => {
+		const handler = fakeHandler([
+			[{ type: "text", text: " I read a.ts first. " }, call("c1", "read_file", { path: "src/a.ts" })],
+			[call("c2", "submit_review", validReview)],
+		])
+		const onText = vi.fn()
+		await runReviewer({ ...baseOptions(handler, fakeWorkspace()), onText })
+		expect(onText.mock.calls).toEqual([["I read a.ts first."]])
+	})
+
 	it("refuses a path outside the workspace and a path that .kitpilotignore blocks", async () => {
 		const handler = fakeHandler([
 			[call("c1", "read_file", { path: "../secret.txt" }), call("c2", "read_file", { path: ".env" })],

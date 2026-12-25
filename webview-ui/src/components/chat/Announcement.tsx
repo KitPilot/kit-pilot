@@ -36,23 +36,23 @@ const Announcement = ({ hideAnnouncement }: AnnouncementProps) => {
 			}}>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>{t("chat:announcement.finalRelease.title", { version: Package.version })}</DialogTitle>
+					<DialogTitle>{t("chat:announcement.welcome.title", { version: Package.version })}</DialogTitle>
 				</DialogHeader>
 				<div className="text-sm leading-relaxed text-vscode-descriptionForeground">
 					<p className="mt-0">
 						<Trans
-							i18nKey="chat:announcement.finalRelease.intro"
+							i18nKey="chat:announcement.welcome.intro"
 							components={{
-								announcementLink: <ExternalLink href="https://github.com/KitPilot/kit-pilot" />,
-								roomoteLink: (
+								rooCodeLink: <ExternalLink href="https://github.com/RooCodeInc/Roo-Code" />,
+								modelApiLink: (
 									<ExternalLink href="https://code.visualstudio.com/api/extension-guides/language-model" />
 								),
 							}}
 						/>
 					</p>
-					<p>{t("chat:announcement.finalRelease.continuity")}</p>
-					<p>{t("chat:announcement.finalRelease.alternatives")}</p>
-					<p className="mb-0">{t("chat:announcement.finalRelease.signoff")}</p>
+					<p>{t("chat:announcement.welcome.continuity")}</p>
+					<p>{t("chat:announcement.welcome.alternatives")}</p>
+					<p className="mb-0">{t("chat:announcement.welcome.signoff")}</p>
 				</div>
 			</DialogContent>
 		</Dialog>
