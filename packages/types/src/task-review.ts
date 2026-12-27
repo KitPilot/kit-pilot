@@ -1,3 +1,5 @@
+import type { ClineMessage } from "./message.js"
+
 /**
  * Types for the task review. See docs/design/2026-12-08-task-review.md.
  *
@@ -106,7 +108,31 @@ export interface TaskReviewRecord {
 	log?: TaskReviewLogEntry[]
 	/** The IDs of the points that "Fix selected" sent to the task model. */
 	sentIds?: string[]
+	/** The questions of the user about this review, oldest first. */
+	questions?: TaskReviewQuestion[]
 }
+
+/** The model that answers a question: the reviewer, or the task model (the author). */
+export type TaskReviewSpeaker = "reviewer" | "author"
+
+/** A question of the user about one point, or about the full review. */
+export interface TaskReviewQuestion {
+	/** The ID of the point. Undefined means the full review. */
+	pointId?: string
+	to: TaskReviewSpeaker
+	/** The name of the model that answers. */
+	name?: string
+	text: string
+	status: "running" | "done" | "failed" | "cancelled"
+	progress?: string
+	answer?: string
+	error?: string
+	/** The `ts` of the prompt that waited when the question started. See `isReviewStepLive`. */
+	promptTs?: number
+}
+
+/** The most characters in one question. */
+export const MAX_REVIEW_QUESTION_TEXT = 4_000
 
 /**
  * A point of a review: one finding (`F1`, `F2`, ...) or one claim that is not
@@ -146,6 +172,55 @@ export interface TaskReviewDeliberation {
 	responses: TaskReviewResponse[]
 	rulings: TaskReviewRuling[]
 	error?: string
+	/** The `ts` of the prompt that waited when the discussion started. See `isReviewStepLive`. */
+	promptTs?: number
+}
+
+/**
+ * The `ts` of the prompt that waits for the user after the task completed:
+ * the completion prompt, or the prompt of a completed task that the user
+ * opened again. Undefined while the task runs. Only then can the user act on a
+ * review.
+ */
+export function findWaitingPrompt(messages: ClineMessage[]): number | undefined {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i]!
+		if (message.type === "say" && (message.say === "task_review" || message.say === "checkpoint_saved")) continue
+		const waits =
+			message.type === "ask" &&
+			!message.partial &&
+			(message.ask === "completion_result" || message.ask === "resume_completed_task")
+		return waits ? message.ts : undefined
+	}
+	return undefined
+}
+
+/** True if the user continued the task after the completion with this `ts`. Then the files can be different. */
+export function hasTaskContinued(messages: ClineMessage[], askTs: number): boolean {
+	const index = messages.findIndex((message) => message.ts === askTs)
+	return index === -1 || messages.slice(index + 1).some((message) => message.say === "user_feedback")
+}
+
+/**
+ * True while a discussion or a question runs. After a reload of VS Code, a
+ * stored `running` status is not live, because a different prompt waits.
+ */
+export function isReviewStepLive(
+	step: { status: string; promptTs?: number } | undefined,
+	waitingTs: number | undefined,
+): boolean {
+	return step?.status === "running" && step.promptTs !== undefined && step.promptTs === waitingTs
+}
+
+/**
+ * Replaces the internal IDs of the points (`F1`, `C2`) with the numbers that
+ * the user sees. The number of a point is its place in `getReviewPoints`.
+ */
+export function namePoints(text: string, points: TaskReviewPoint[]): string {
+	return text.replace(/\b[FC]\d{1,3}\b/g, (id) => {
+		const index = points.findIndex((point) => point.id === id)
+		return index === -1 ? id : `point ${index + 1}`
+	})
 }
 
 /** The points of a review, in the order findings, then claims. */

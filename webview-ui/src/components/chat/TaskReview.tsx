@@ -10,6 +10,7 @@ import {
 	MAX_COMPLETED_REVIEWS,
 	OTHER_FAMILY,
 	getReviewPoints,
+	hasTaskContinued,
 	selectReviewer,
 } from "@kit-pilot/types"
 
@@ -85,6 +86,32 @@ export function isCompletionPending(messages: ClineMessage[], askTs: number): bo
 			(message) =>
 				message.type === "say" && (message.say === "task_review" || message.say === "checkpoint_saved"),
 		)
+}
+
+export interface ShownReview {
+	message: ClineMessage
+	record: TaskReviewRecord
+}
+
+/**
+ * The review that the user can act on now or later: the latest review, if it
+ * has no decision. A completed review with points stays open when the user
+ * continues the task.
+ */
+export function findActiveReview(messages: ClineMessage[]): ShownReview | undefined {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const record = parseReviewRecord(messages[i])
+		if (!record) continue
+		const pending = isCompletionPending(messages, record.askTs)
+		if (record.status !== "done" && !pending) continue
+		const open = !record.decision && !record.stale && (pending || hasPoints(record))
+		return open ? { message: messages[i], record } : undefined
+	}
+	return undefined
+}
+
+function hasPoints(record: TaskReviewRecord): boolean {
+	return !!record.review && getReviewPoints(record.review).length > 0
 }
 
 /** The models that can review: the same vendor as the task model, and not the "auto" model. */
@@ -259,7 +286,7 @@ export const VERDICT_COLORS: Record<string, string> = {
 export function useReviewResult() {
 	const { t } = useTranslation()
 	const resultText = useCallback(
-		(record: TaskReviewRecord, pending: boolean): string | undefined => {
+		(record: TaskReviewRecord, pending: boolean, open = pending): string | undefined => {
 			if (record.status === "failed") return record.error ?? t("chat:taskReview.failed")
 			if (record.status === "cancelled" || (record.status === "running" && !pending)) {
 				return pending ? t("chat:taskReview.stopped") : t("chat:taskReview.cancelled")
@@ -279,7 +306,7 @@ export function useReviewResult() {
 					record.restored ? t("chat:taskReview.restored") : t("chat:taskReview.notRestored")
 				}`
 			}
-			if (record.status === "done" && (record.stale || !pending)) return t("chat:taskReview.stale")
+			if (record.status === "done" && (record.stale || !open)) return t("chat:taskReview.stale")
 			return undefined
 		},
 		[t],
@@ -297,9 +324,14 @@ export const TaskReviewCard = memo(({ message }: { message: ClineMessage }) => {
 	if (!record) return null
 
 	const pending = isCompletionPending(clineMessages, record.askTs)
-	const active = pending && !record.decision && !record.stale
-	const inWindow = openedTs === message.ts || (active && openedTs === undefined && minimizedTs !== message.ts)
-	const result = resultText(record, pending)
+	const active = findActiveReview(clineMessages)?.message.ts === message.ts
+	const inWindow =
+		openedTs === message.ts ||
+		(active &&
+			!hasTaskContinued(clineMessages, record.askTs) &&
+			openedTs === undefined &&
+			minimizedTs !== message.ts)
+	const result = resultText(record, pending, active)
 
 	return (
 		<div className="flex flex-col gap-2">

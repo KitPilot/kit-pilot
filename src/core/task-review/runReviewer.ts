@@ -54,7 +54,9 @@ export interface RunAgentOptions<T> extends RunReviewerOptions {
 	systemPrompt: string
 	/** The read-only tools and the submit tool. */
 	tools: OpenAI.Chat.ChatCompletionTool[]
-	submit: SubmitTool<T>
+	submit?: SubmitTool<T>
+	/** Without a submit tool: makes the result from the text of a message that has no tool call. */
+	acceptText?(text: string): T
 	/** The text of the error when the model does not submit, for example "The reviewer did not submit a review". */
 	noSubmitError: string
 }
@@ -208,6 +210,9 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<RunAgent
 		}
 		if (options.isCancelled?.()) return { outcome: "stopped", reason: "cancelled" }
 
+		if (calls.length === 0 && text.trim() && options.acceptText) {
+			return { outcome: "done", value: options.acceptText(text.trim()) }
+		}
 		if (text.trim()) options.onText?.(text.trim())
 
 		const assistant: any[] = []
@@ -219,16 +224,16 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<RunAgent
 		})
 
 		if (calls.length === 0) {
-			messages.push({
-				role: "user",
-				content: [{ type: "text", text: `Use the tools. When you are done, call ${options.submit.name}.` }],
-			})
+			const reminder = options.submit
+				? `Use the tools. When you are done, call ${options.submit.name}.`
+				: "Write your answer as text."
+			messages.push({ role: "user", content: [{ type: "text", text: reminder }] })
 			continue
 		}
 
 		const results: any[] = []
 		for (const call of calls) {
-			if (call.name === options.submit.name) {
+			if (options.submit && call.name === options.submit.name) {
 				const parsed = options.submit.parse(call.input)
 				if ("value" in parsed) return { outcome: "done", value: parsed.value }
 				results.push({

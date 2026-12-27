@@ -4,9 +4,13 @@ import type {
 	TaskReview,
 	TaskReviewDeliberation,
 	TaskReviewPoint,
+	TaskReviewQuestion,
+	TaskReviewRecord,
 	TaskReviewResponse,
 	TaskReviewRuling,
+	TaskReviewSpeaker,
 } from "@kit-pilot/types"
+import { namePoints } from "@kit-pilot/types"
 
 import { REVIEWER_TOOLS } from "./reviewerTools"
 
@@ -16,7 +20,7 @@ import { REVIEWER_TOOLS } from "./reviewerTools"
  * docs/design/2026-12-09-task-review-deliberation.md.
  */
 
-const READ_TOOLS = REVIEWER_TOOLS.filter(
+export const READ_TOOLS = REVIEWER_TOOLS.filter(
 	(tool) => !(tool.type === "function" && tool.function.name === "submit_review"),
 )
 
@@ -186,24 +190,98 @@ export function buildFixRequest(
 	points: TaskReviewPoint[],
 	selectedIds: string[],
 	deliberation?: TaskReviewDeliberation,
+	options: { questions?: TaskReviewQuestion[]; continued?: boolean } = {},
 ): string {
 	const selected = points.filter((point) => selectedIds.includes(point.id))
 	const lines = selected.map((point) => {
 		const where = point.file ? (point.line ? `${point.file}:${point.line}` : point.file) : ""
 		const title = point.kind === "claim" ? `Claim not supported: "${point.title}"` : point.title
-		const parts = [`- ${point.id}${where ? ` ${where}` : ""}: ${title}. ${point.detail}`]
+		const parts = [`- Point ${points.indexOf(point) + 1}${where ? ` ${where}` : ""}: ${title}. ${point.detail}`]
 		if (point.suggestion) parts.push(`  Suggested fix: ${point.suggestion}`)
 		const response = deliberation?.responses.find((item) => item.id === point.id)
 		if (response) {
 			parts.push(`  You ${response.position === "agree" ? "agreed" : "disagreed"}: ${response.argument}`)
 			const ruling = deliberation?.rulings.find((item) => item.id === point.id)
-			if (ruling) parts.push(`  The reviewer ruled that the point stands: ${ruling.reason}`)
+			if (ruling) {
+				const result = ruling.ruling === "withdrawn" ? "withdrew the point" : "ruled that the point stands"
+				parts.push(`  The reviewer ${result}: ${ruling.reason}`)
+			}
 		}
+		parts.push(...formatQuestions(options.questions, point.id).map((line) => `  ${line}`))
 		return parts.join("\n")
 	})
-	return [
+	const general = formatQuestions(options.questions, undefined)
+	const text = [
 		"A second model reviewed your work. The user selected these points for you to fix. Fix them, then complete the task again. Do not change other parts of the work.",
+		...(options.continued
+			? [
+					"The task continued after this review. Check each point against the current files first. Do not change a point that is already fixed.",
+				]
+			: []),
 		lines.join("\n"),
+		...(general.length > 0 ? [general.join("\n")] : []),
 		`The reviewer's summary: ${review.summary}`,
+	].join("\n\n")
+	return namePoints(text, points)
+}
+
+/** The answered questions about one point, or about the full review. */
+function formatQuestions(questions: TaskReviewQuestion[] | undefined, pointId: string | undefined): string[] {
+	return (questions ?? [])
+		.filter((item) => item.status === "done" && item.pointId === pointId)
+		.map(
+			(item) =>
+				`The user asked ${item.to === "author" ? "you" : "the reviewer"}: ${item.text}\n  Answer: ${item.answer}`,
+		)
+}
+
+export function buildQuestionSystemPrompt(to: TaskReviewSpeaker): string {
+	const role =
+		to === "reviewer"
+			? "You reviewed a task that another model did in the user's workspace."
+			: "You did a task in the user's workspace, and a second model reviewed your work."
+	return `${role} The user has a question about the review before they decide what to fix. Answer the question. You cannot change anything: you can only read, search and list files.
+
+- Answer the question first, in plain words. Use a maximum of six sentences, unless the user asks for more.
+- Check the files when the answer depends on them. Name the file and the line that show it.
+- Say so if your earlier statement was wrong, or if you do not know.
+- The user does not see the IDs of the points, for example F1 or C2. Use the number and the title of a point.
+- If the user asks you to change something, say that they can select the point and use the Fix button, or continue the task.
+
+When you are done, write the answer as text, without a tool call.`
+}
+
+/** The review with its discussion and its questions, for a model that answers a question or continues the task. */
+export function formatReviewState(record: TaskReviewRecord, points: TaskReviewPoint[]): string {
+	const blocks = points.map((point, index) => {
+		const where = point.file ? ` (${point.line ? `${point.file}:${point.line}` : point.file})` : ""
+		const kind = point.kind === "claim" ? "claim not supported" : point.severity
+		const lines = [`Point ${index + 1} [${kind}]${where}: ${point.title}. ${point.detail}`]
+		if (point.suggestion) lines.push(`Suggested fix: ${point.suggestion}`)
+		const response = record.deliberation?.responses.find((item) => item.id === point.id)
+		if (response) lines.push(`The task model: ${response.position}. ${response.argument}`)
+		const ruling = record.deliberation?.rulings.find((item) => item.id === point.id)
+		if (ruling) lines.push(`The reviewer: ${ruling.ruling}. ${ruling.reason}`)
+		lines.push(...formatQuestions(record.questions, point.id))
+		return lines.join("\n")
+	})
+	const general = formatQuestions(record.questions, undefined)
+	return namePoints([record.review?.summary ?? "", ...blocks, ...general].join("\n\n"), points)
+}
+
+export function buildQuestionMessage(
+	inputs: string,
+	record: TaskReviewRecord,
+	points: TaskReviewPoint[],
+	question: Pick<TaskReviewQuestion, "pointId" | "text">,
+	continued: boolean,
+): string {
+	const index = points.findIndex((point) => point.id === question.pointId)
+	const about = index === -1 ? "the full review" : `point ${index + 1}: ${points[index].title}`
+	return [
+		inputs,
+		`<review verdict="${record.review?.verdict}">\n${formatReviewState(record, points)}\n</review>`,
+		...(continued ? ["The task continued after this review, so the files can be different now."] : []),
+		`<question about="${about.replace(/"/g, "'")}">\n${question.text}\n</question>`,
 	].join("\n\n")
 }

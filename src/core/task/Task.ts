@@ -61,7 +61,7 @@ import { ApiStream, GroundingSource } from "../../api/transform/stream"
 import { maybeRemoveImageBlocks } from "../../api/transform/image-cleaning"
 
 // shared
-import { findLastIndex } from "../../shared/array"
+import { findLast, findLastIndex } from "../../shared/array"
 import { combineApiRequests } from "../../shared/combineApiRequests"
 import { combineCommandSequences } from "../../shared/combineCommandSequences"
 import { t } from "../../i18n"
@@ -191,6 +191,32 @@ export function buildFirstUserMessageText(task: string | undefined, workspaceCon
 
 /** The number of recent chat messages that the webview gets again after a model response. */
 const RECENT_MESSAGES_TO_SYNC = 30
+
+/**
+ * The last message without the resume messages, the task reviews and the
+ * checkpoints. There can be more than one of each. A checkpoint can complete
+ * after the completion prompt shows.
+ */
+function findLastRelevant(messages: ClineMessage[]): ClineMessage | undefined {
+	return findLast(
+		messages,
+		(m) =>
+			!(
+				m.ask === "resume_task" ||
+				m.ask === "resume_completed_task" ||
+				m.say === "task_review" ||
+				m.say === "checkpoint_saved"
+			),
+	)
+}
+
+/**
+ * The prompt of a task that the user opens again. A task review comes after
+ * the completion prompt and does not answer it, so the task is still complete.
+ */
+export function getResumeAsk(messages: ClineMessage[]): "resume_task" | "resume_completed_task" {
+	return findLastRelevant(messages)?.ask === "completion_result" ? "resume_completed_task" : "resume_task"
+}
 
 export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	readonly taskId: string
@@ -1960,17 +1986,8 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			// the task first.
 			this.apiConversationHistory = await this.getSavedApiConversationHistory()
 
-			const lastClineMessage = this.clineMessages
-				.slice()
-				.reverse()
-				.find((m) => !(m.ask === "resume_task" || m.ask === "resume_completed_task")) // Could be multiple resume tasks.
-
-			let askType: ClineAsk
-			if (lastClineMessage?.ask === "completion_result") {
-				askType = "resume_completed_task"
-			} else {
-				askType = "resume_task"
-			}
+			const lastClineMessage = findLastRelevant(this.clineMessages)
+			const askType = getResumeAsk(this.clineMessages)
 
 			this.isInitialized = true
 

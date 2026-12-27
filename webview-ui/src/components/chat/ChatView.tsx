@@ -44,6 +44,8 @@ import { BudgetWarningBanner } from "./BudgetWarningBanner"
 import { CheckpointWarning } from "./CheckpointWarning"
 import { QueuedMessages } from "./QueuedMessages"
 import { ReviewWindow, useShownReview } from "./ReviewWindow"
+import { ReviewChatTarget, useReviewChat } from "./ReviewChatTarget"
+import { setReviewChat, setReviewWindow } from "./reviewWindowStore"
 import { WorktreeSelector } from "./WorktreeSelector"
 import FileChangesPanel from "./FileChangesPanel"
 import { useScrollLifecycle } from "@src/hooks/useScrollLifecycle"
@@ -1600,9 +1602,45 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		}
 	}, [handleKeyDown])
 
+	const reviewChat = useReviewChat(messages)
+	const isReviewQuestion = reviewChat?.target === "ask"
+	const reviewChatTs = reviewChat?.reviewTs
+
+	// A review can complete while the user types a message for the task. Then the message stays a message for the task.
+	useEffect(() => {
+		if (reviewChatTs !== undefined && inputValueRef.current.trim()) {
+			setReviewChat({ reviewTs: reviewChatTs, target: "task" })
+		}
+	}, [reviewChatTs])
+
+	const sendToTask = (text: string, images: string[]) => {
+		// The review stays available as one line while the task continues.
+		if (reviewChat) setReviewWindow({ minimizedTs: reviewChat.reviewTs })
+		handleSendMessage(text, images)
+	}
+
+	const sendFromChatBox = () => {
+		if (!reviewChat || !isReviewQuestion) return sendToTask(inputValue, selectedImages)
+		const text = inputValue.trim()
+		if (!text || !reviewChat.ready) return
+		vscode.postMessage({
+			type: "taskReview",
+			reviewAction: "ask",
+			messageTs: reviewChat.reviewTs,
+			text,
+			values: { pointId: reviewChat.pointId || undefined, to: reviewChat.to },
+		})
+		setInputValue("")
+	}
+
 	useImperativeHandle(ref, () => ({
 		acceptInput: () => {
 			const hasInput = inputValue.trim() || selectedImages.length > 0
+
+			if (isReviewQuestion && hasInput) {
+				sendFromChatBox()
+				return
+			}
 
 			// Special case: during command_output, queue the message instead of
 			// triggering the primary button action (which would lose the message)
@@ -1862,17 +1900,44 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 				</div>
 			)}
 			<KitPilotMascot active={isStreaming} label="Working…" />
-			{task && <ReviewWindow messages={messages} onHeightChange={handleInputAreaHeightChange} />}
+			{task && (
+				<ReviewWindow
+					messages={messages}
+					onHeightChange={handleInputAreaHeightChange}
+					onSendToTask={(text) => sendToTask(text, [])}
+					onAsk={() => textAreaRef.current?.focus()}
+				/>
+			)}
 			<ChatTextArea
 				ref={textAreaRef}
 				inputValue={inputValue}
 				setInputValue={setInputValue}
 				sendingDisabled={sendingDisabled || isProfileDisabled}
 				selectApiConfigDisabled={sendingDisabled && clineAsk !== "api_req_failed"}
-				placeholderText={placeholderText}
+				placeholderText={isReviewQuestion ? t("chat:taskReview.chat.placeholder") : placeholderText}
+				header={
+					reviewChat && (
+						<ReviewChatTarget
+							chat={reviewChat}
+							authorName={apiConfiguration?.vsCodeLmModelSelector?.family}
+						/>
+					)
+				}
+				sendLabel={
+					reviewChat &&
+					t(
+						!isReviewQuestion
+							? "chat:taskReview.chat.sendTask"
+							: reviewChat.to === "author"
+								? "chat:taskReview.chat.sendAuthor"
+								: "chat:taskReview.chat.sendReviewer",
+					)
+				}
+				canSend={!isReviewQuestion || reviewChat?.ready}
+				isReviewQuestion={isReviewQuestion}
 				selectedImages={selectedImages}
 				setSelectedImages={setSelectedImages}
-				onSend={() => handleSendMessage(inputValue, selectedImages)}
+				onSend={sendFromChatBox}
 				onSelectImages={selectImages}
 				shouldDisableImages={shouldDisableImages}
 				onHeightChange={handleInputAreaHeightChange}

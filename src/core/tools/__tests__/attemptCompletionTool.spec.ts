@@ -536,6 +536,37 @@ describe("attemptCompletionTool", () => {
 				)
 				expect(mockPushToolResult).toHaveBeenCalledWith(expect.stringContaining("<user_message>"))
 			})
+
+			it("adds the open review, so the task model knows the points", async () => {
+				const getOpenReviewNote = vi.fn(() => "<open_review>Point 2</open_review>")
+				mockTask.clineMessages = []
+				mockTask.ask = vi.fn().mockImplementation(async () => {
+					mockTask.clineMessages!.push({ ts: 7, type: "ask", ask: "completion_result" })
+					return { response: "messageResponse", text: "Fix point 2.", images: [] }
+				})
+				mockTask.providerRef = { deref: () => ({ taskReview: { getOpenReviewNote } }) } as any
+
+				await attemptCompletionTool.handle(
+					mockTask as Task,
+					{
+						type: "tool_use",
+						name: "attempt_completion",
+						params: { result: "2" },
+						nativeArgs: { result: "2" },
+						partial: false,
+					} as AttemptCompletionToolUse,
+					{
+						askApproval: mockAskApproval,
+						handleError: mockHandleError,
+						pushToolResult: mockPushToolResult,
+						askFinishSubTaskApproval: mockAskFinishSubTaskApproval,
+						toolDescription: mockToolDescription,
+					} as AttemptCompletionCallbacks,
+				)
+
+				expect(getOpenReviewNote).toHaveBeenCalledWith(mockTask, 7)
+				expect(mockPushToolResult).toHaveBeenCalledWith(expect.stringContaining("<open_review>Point 2"))
+			})
 		})
 	})
 })

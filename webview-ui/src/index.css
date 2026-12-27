@@ -766,6 +766,10 @@ input[cmdk-input]:focus {
 	background: color-mix(in srgb, var(--kitpilot-review-outline) 60%, transparent);
 }
 
+.kitpilot-review-window__note {
+	background: color-mix(in srgb, var(--kitpilot-review-outline) 15%, transparent);
+}
+
 /* ---------- KitPilot chat input box ---------- */
 
 /*
@@ -847,6 +851,19 @@ body.vscode-light {
  * without a new paint of the box. While there is text in the box, the fill
  * dims by 30%. The text does not change.
  */
+/* A question about the review: the box has the color of the review window. */
+.kitpilot-chatbox[data-review-question="true"] {
+	box-shadow: 0 0 16px -4px color-mix(in srgb, var(--vscode-charts-orange, #d18616) 45%, transparent);
+}
+
+.kitpilot-chatbox[data-review-question="true"]::after {
+	background: var(--vscode-charts-orange, #d18616);
+}
+
+.kitpilot-chatbox[data-review-question="true"] .kitpilot-chatbox-fill {
+	opacity: 0.25;
+}
+
 .kitpilot-chatbox-fill {
 	position: absolute;
 	inset: 0;

@@ -4,6 +4,7 @@ import { KitPilotEventName, type HistoryItem } from "@kit-pilot/types"
 
 import { Task } from "../task/Task"
 import { formatResponse } from "../prompts/responses"
+import { findLast } from "../../shared/array"
 import { Package } from "../../shared/package"
 import type { ToolUse } from "../../shared/tools"
 import { t } from "../../i18n"
@@ -135,10 +136,17 @@ export class AttemptCompletionTool extends BaseTool<"attempt_completion"> {
 				return
 			}
 
+			// The user can refer to a review that they did not decide on yet.
+			const promptTs = findLast(task.clineMessages ?? [], (message) => message.ask === "completion_result")?.ts
+			const reviewNote =
+				promptTs === undefined
+					? undefined
+					: task.providerRef?.deref()?.taskReview?.getOpenReviewNote(task, promptTs)
+
 			// User provided feedback - push tool result to continue the conversation
 			await task.say("user_feedback", text ?? "", images)
 
-			const feedbackText = `<user_message>\n${text}\n</user_message>`
+			const feedbackText = `<user_message>\n${text}\n</user_message>${reviewNote ? `\n\n${reviewNote}` : ""}`
 			pushToolResult(formatResponse.toolResult(feedbackText, images))
 		} catch (error) {
 			await handleError("inspecting site", error as Error)
