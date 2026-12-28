@@ -572,6 +572,7 @@ export interface WebviewMessage {
 		| "retry"
 		| "select"
 		| "discuss"
+		| "ask"
 		| "stop"
 		| "selectReviewer"
 	apiConfiguration?: ProviderSettings

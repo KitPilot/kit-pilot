@@ -81,8 +81,8 @@ describe("buildFixRequest", () => {
 			responses: [{ id: "C2", position: "disagree", argument: "The command deleted it." }],
 			rulings: [{ id: "C2", ruling: "stands", reason: "No command deleted it." }],
 		})
-		expect(text).toContain("F1 a.ts:3: Wrong import")
-		expect(text).toContain('C2: Claim not supported: "Deleted .pytest_cache/"')
+		expect(text).toContain("Point 1 a.ts:3: Wrong import")
+		expect(text).toContain('Point 3: Claim not supported: "Deleted .pytest_cache/"')
 		expect(text).toContain("You disagreed: The command deleted it.")
 		expect(text).toContain("the point stands: No command deleted it.")
 		expect(text).not.toContain("Long name")

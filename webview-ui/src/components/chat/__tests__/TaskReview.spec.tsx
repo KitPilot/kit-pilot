@@ -4,7 +4,8 @@ import type { ClineMessage } from "@kit-pilot/types"
 
 import { TaskReviewButton, TaskReviewCard, findCompletionAsk, isCompletionPending } from "../TaskReview"
 import { ReviewWindow, useShownReview } from "../ReviewWindow"
-import { setReviewWindow } from "../reviewWindowStore"
+import { ReviewChatTarget, useReviewChat } from "../ReviewChatTarget"
+import { setReviewChat, setReviewWindow } from "../reviewWindowStore"
 
 const mockPostMessage = vi.fn()
 vi.mock("@src/utils/vscode", () => ({
@@ -211,6 +212,7 @@ describe("TaskReviewCard", () => {
 	beforeEach(() => {
 		mockPostMessage.mockClear()
 		setReviewWindow({})
+		setReviewChat({})
 	})
 
 	const show = (record: object, after: ClineMessage[] = []) => {
@@ -234,8 +236,13 @@ describe("TaskReviewCard", () => {
 		expect(screen.queryByText("chat:startNewTask.title")).toBeNull()
 	})
 
-	it("shows that the task continued after the review", () => {
-		show(doneReview, [{ ts: 9, type: "say", say: "user_feedback", text: "go on" }])
+	it("keeps a review with points open after the task continued, and closes a review without points", () => {
+		const empty = { status: "done", review: { verdict: "approve", summary: "Good.", claims: [], findings: [] } }
+		const { unmount } = show(doneReview, [{ ts: 9, type: "say", say: "user_feedback", text: "go on" }])
+		expect(screen.queryByText("chat:taskReview.stale")).toBeNull()
+		expect(screen.getByText("chat:taskReview.window.show")).toBeInTheDocument()
+		unmount()
+		show(empty, [{ ts: 9, type: "say", say: "user_feedback", text: "go on" }])
 		expect(screen.getByText("chat:taskReview.stale")).toBeInTheDocument()
 	})
 
@@ -252,6 +259,7 @@ describe("ReviewWindow", () => {
 	beforeEach(() => {
 		mockPostMessage.mockClear()
 		setReviewWindow({})
+		setReviewChat({})
 	})
 
 	const show = (record: object, after: ClineMessage[] = []) =>
@@ -260,7 +268,6 @@ describe("ReviewWindow", () => {
 	it("shows nothing without an active review", () => {
 		render(<ReviewWindow messages={[summary, ask]} />)
 		show({ ...doneReview, decision: "approve" })
-		show(doneReview, [{ ts: 9, type: "say", say: "user_feedback", text: "go on" }])
 		expect(screen.queryByTestId("review-window")).toBeNull()
 	})
 
@@ -281,23 +288,24 @@ describe("ReviewWindow", () => {
 		expect(mockPostMessage).toHaveBeenLastCalledWith({ type: "taskReview", reviewAction: "stop", messageTs: 3 })
 	})
 
-	it("sends the selection from the point and from the row above the buttons, and the decision", () => {
+	it("numbers the points, shows no internal ID, and sends the selection and the decision", () => {
 		show(doneReview)
 		expect(screen.getByText("a.ts:3", { selector: "a" })).toBeInTheDocument()
+		expect(screen.getByText("1. Bug")).toBeInTheDocument()
+		expect(screen.getByText("2. Deleted .pytest_cache/")).toBeInTheDocument()
+		expect(screen.getByText("chat:taskReview.window.kind.claim")).toBeInTheDocument()
+		expect(screen.getByTestId("review-window").textContent).not.toMatch(/\b[FC]\d\b/)
 
-		// The blocking finding F1 and the failed claim C1 are selected first, in both places.
-		for (const row of ["review-point", "review-choice"]) {
-			const box = within(screen.getByTestId(`${row}-C1`)).getByRole("checkbox") as HTMLInputElement
-			expect(box.checked).toBe(true)
-			mockPostMessage.mockClear()
-			fireEvent.click(box)
-			expect(mockPostMessage).toHaveBeenLastCalledWith({
-				type: "taskReview",
-				reviewAction: "select",
-				messageTs: 3,
-				values: { ids: ["F1"] },
-			})
-		}
+		// The blocking finding and the claim are selected first.
+		const box = within(screen.getByTestId("review-point-2")).getByRole("checkbox") as HTMLInputElement
+		expect(box.checked).toBe(true)
+		fireEvent.click(box)
+		expect(mockPostMessage).toHaveBeenLastCalledWith({
+			type: "taskReview",
+			reviewAction: "select",
+			messageTs: 3,
+			values: { ids: ["F1"] },
+		})
 
 		for (const [label, reviewAction] of [
 			["fixSelected", "requestChanges"],
@@ -310,18 +318,78 @@ describe("ReviewWindow", () => {
 		}
 	})
 
-	it("gives the definition of a finding and of a claim in the tooltip of its ID", () => {
-		show(doneReview)
-		const [finding, claim] = ["F1", "C1"].map(
-			(id) => screen.getByTestId(`review-choice-${id}`).parentElement!.querySelector("[role=tooltip]")!,
+	it("selects the point in the chat box, and gives the chat box the focus", () => {
+		const onAsk = vi.fn()
+		const messages = [summary, ask, reviewMessage(doneReview)]
+		render(<ReviewWindow messages={messages} onAsk={onAsk} />)
+		fireEvent.click(within(screen.getByTestId("review-point-2")).getByText("chat:taskReview.window.askAbout"))
+		expect(onAsk).toHaveBeenCalled()
+		const { result } = renderHook(() => useReviewChat(messages))
+		expect(result.current).toMatchObject({ target: "ask", to: "reviewer", pointId: "C1", ready: true })
+	})
+
+	it("shows a question and its answer under the point, and keeps the decision buttons", () => {
+		const onSendToTask = vi.fn()
+		const question = { pointId: "F1", to: "reviewer", name: "GPT", text: "Is it bad?", status: "done" }
+		render(
+			<ReviewWindow
+				messages={[
+					summary,
+					ask,
+					reviewMessage({ ...doneReview, questions: [{ ...question, answer: "F1 breaks the build." }] }),
+				]}
+				onSendToTask={onSendToTask}
+			/>,
 		)
-		expect(finding).toHaveTextContent("chat:taskReview.window.finding.blocking")
-		expect(finding).toHaveTextContent("Bug")
-		expect(finding).toHaveTextContent("Wrong.")
-		expect(finding).toHaveTextContent("a.ts:3")
-		expect(claim).toHaveTextContent("chat:taskReview.window.claim")
-		expect(claim).toHaveTextContent("Deleted .pytest_cache/")
-		expect(claim).toHaveTextContent("No action deleted it.")
+		const point = screen.getByTestId("review-point-1")
+		expect(point).toHaveTextContent("Is it bad?")
+		expect(point).toHaveTextContent("point 1 breaks the build.")
+		expect(screen.getByText("chat:taskReview.fixSelected")).toBeInTheDocument()
+		fireEvent.click(screen.getByText("chat:taskReview.window.sendToTaskInstead"))
+		expect(onSendToTask).toHaveBeenCalledWith("Is it bad?")
+	})
+
+	it("offers Stop during an answer, and Ask again after a failure or a reload", () => {
+		const running = { pointId: "F1", to: "reviewer", text: "Why?", status: "running", progress: "Reading a.ts" }
+		const live = show({ ...doneReview, questions: [{ ...running, promptTs: 2 }] })
+		expect(screen.getByRole("status")).toHaveTextContent("Reading a.ts")
+		expect(screen.getByText("chat:taskReview.discussion.stop")).toBeInTheDocument()
+		expect(screen.queryByText("chat:taskReview.fixSelected")).toBeNull()
+		live.unmount()
+
+		for (const [record, after] of [
+			[{ ...running, status: "failed", error: "No credits" }, []],
+			[{ ...running, promptTs: 2 }, [{ ts: 50, type: "ask", ask: "resume_completed_task" } as ClineMessage]],
+		] as Array<[object, ClineMessage[]]>) {
+			const { unmount } = show({ ...doneReview, questions: [record] }, after)
+			expect(screen.getByText("chat:taskReview.fixSelected")).toBeInTheDocument()
+			fireEvent.click(screen.getByText("chat:taskReview.window.askAgain"))
+			expect(mockPostMessage).toHaveBeenLastCalledWith({
+				type: "taskReview",
+				reviewAction: "ask",
+				messageTs: 3,
+				text: "Why?",
+				values: { pointId: "F1", to: "reviewer" },
+			})
+			unmount()
+		}
+	})
+
+	it("becomes one line when the task continues, and can act again when the task completes", () => {
+		const feedback: ClineMessage = { ts: 9, type: "say", say: "user_feedback", text: "go on" }
+		const completed: ClineMessage = { ts: 11, type: "ask", ask: "completion_result", text: "" }
+		const messages = [summary, ask, reviewMessage(doneReview), feedback]
+		const { rerender } = render(<ReviewWindow messages={messages} />)
+		expect(screen.queryByText("1. Bug")).toBeNull()
+		fireEvent.click(screen.getByLabelText("chat:taskReview.window.open"))
+		expect(screen.getByText("chat:taskReview.window.taskRuns")).toBeInTheDocument()
+		expect(screen.queryByText("chat:taskReview.fixSelected")).toBeNull()
+
+		rerender(<ReviewWindow messages={[...messages, completed]} />)
+		expect(screen.getByText("chat:taskReview.window.continued")).toBeInTheDocument()
+		expect(screen.getByText("chat:taskReview.fixSelected")).toBeInTheDocument()
+		// A restore also removes the work after the review.
+		expect(screen.queryByText("chat:taskReview.reject")).toBeNull()
 	})
 
 	it("disables Fix selected without a selection, and hides Fix and Discuss without points", () => {
@@ -336,13 +404,13 @@ describe("ReviewWindow", () => {
 	})
 
 	it("locks the selection during a discussion", () => {
-		show({ ...doneReview, deliberation: { status: "running", responses: [], rulings: [] } })
+		show({ ...doneReview, deliberation: { status: "running", promptTs: 2, responses: [], rulings: [] } })
 		for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled()
 		expect(screen.queryByText("chat:taskReview.fixSelected")).toBeNull()
 		expect(screen.getByText("chat:taskReview.discussion.stop")).toBeInTheDocument()
 	})
 
-	it("shows the answers and the rulings as turns", () => {
+	it("shows the answer and the ruling under each point", () => {
 		show({
 			...doneReview,
 			deliberation: {
@@ -355,13 +423,16 @@ describe("ReviewWindow", () => {
 				rulings: [{ id: "F1", ruling: "withdrawn", reason: "Read a.ts:1." }],
 			},
 		})
-		const text = screen.getByTestId("review-window").textContent!
-		expect(text.indexOf("a.ts:1 shows it is right.")).toBeGreaterThan(text.indexOf("One claim has no support."))
-		expect(text.indexOf("Read a.ts:1.")).toBeGreaterThan(text.indexOf("I will delete it."))
-		// F1 was withdrawn, so only C1 is selected. Discuss is not offered again.
-		const checked = (id: string) =>
-			(within(screen.getByTestId(`review-choice-${id}`)).getByRole("checkbox") as HTMLInputElement).checked
-		expect([checked("F1"), checked("C1")]).toEqual([false, true])
+		const first = screen.getByTestId("review-point-1")
+		expect(first).toHaveTextContent("a.ts:1 shows it is right.")
+		expect(first).toHaveTextContent("Read a.ts:1.")
+		expect(first).toHaveTextContent("chat:taskReview.window.outcome.withdrawn")
+		const second = screen.getByTestId("review-point-2")
+		expect(second).toHaveTextContent("I will delete it.")
+		expect(second).toHaveTextContent("chat:taskReview.window.outcome.agreed")
+		// The first point was withdrawn, so only the second point is selected. Discuss is not offered again.
+		const checked = (point: HTMLElement) => (within(point).getByRole("checkbox") as HTMLInputElement).checked
+		expect([checked(first), checked(second)]).toEqual([false, true])
 		expect(screen.queryByText("chat:taskReview.discuss")).toBeNull()
 	})
 
@@ -402,8 +473,8 @@ describe("ReviewWindow", () => {
 		show(doneReview)
 		const handle = screen.getByRole("separator")
 		fireEvent.keyDown(handle, { key: "ArrowUp" })
-		expect(screen.getByTestId("review-window").style.height).toBe("320px")
-		for (let i = 0; i < 20; i++) fireEvent.keyDown(handle, { key: "ArrowDown" })
+		expect(screen.getByTestId("review-window").style.height).toBe("380px")
+		for (let i = 0; i < 30; i++) fireEvent.keyDown(handle, { key: "ArrowDown" })
 		expect(screen.getByTestId("review-window").style.height).toBe("160px")
 		localStorage.clear()
 	})
@@ -417,5 +488,40 @@ describe("ReviewWindow", () => {
 		expect(hides({ ...doneReview, decision: "approve" })).toBe(false)
 		act(() => setReviewWindow({ minimizedTs: 3 }))
 		expect(hides(doneReview)).toBe(false)
+	})
+})
+
+describe("ReviewChatTarget", () => {
+	beforeEach(() => {
+		setReviewWindow({})
+		setReviewChat({})
+	})
+
+	const chatOf = (record: object, after: ClineMessage[] = []) =>
+		renderHook(() => useReviewChat([summary, ask, reviewMessage(record), ...after])).result.current
+
+	it("asks about the review by default, but continues the task when the review has no points", () => {
+		expect(chatOf(doneReview)).toMatchObject({ target: "ask", pointId: "F1" })
+		const empty = { verdict: "approve", summary: "Good.", claims: [], findings: [] }
+		expect(chatOf({ status: "done", review: empty })).toMatchObject({ target: "task" })
+	})
+
+	it("does not change the chat box without an open review", () => {
+		expect(chatOf({ status: "running" })).toBeUndefined()
+		expect(chatOf({ ...doneReview, decision: "approve" })).toBeUndefined()
+		expect(chatOf(doneReview, [{ ts: 9, type: "say", say: "user_feedback", text: "go on" }])).toBeUndefined()
+		act(() => setReviewWindow({ minimizedTs: 3 }))
+		expect(chatOf(doneReview)).toBeUndefined()
+	})
+
+	it("changes the target, the model and the point", () => {
+		const Row = () => <ReviewChatTarget chat={useReviewChat([summary, ask, reviewMessage(doneReview)])!} />
+		render(<Row />)
+		fireEvent.change(screen.getByLabelText("chat:taskReview.chat.who"), { target: { value: "author" } })
+		fireEvent.change(screen.getByLabelText("chat:taskReview.chat.about"), { target: { value: "" } })
+		expect(chatOf(doneReview)).toMatchObject({ target: "ask", to: "author", pointId: "" })
+		fireEvent.click(screen.getByText("chat:taskReview.chat.task"))
+		expect(chatOf(doneReview)).toMatchObject({ target: "task" })
+		expect(screen.queryByLabelText("chat:taskReview.chat.who")).toBeNull()
 	})
 })

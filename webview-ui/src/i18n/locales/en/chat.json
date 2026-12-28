@@ -573,7 +573,7 @@
 		},
 		"restored": "KitPilot restored the files to the start of the task.",
 		"notRestored": "The files did not change.",
-		"stale": "The task continued after this review. The actions are not available.",
+		"stale": "The task continued after this review. The review is closed.",
 		"picker": {
 			"tooltip": "Select the reviewer model",
 			"title": "Reviewer",
@@ -582,45 +582,34 @@
 			"sameFamily": "This model is of the same family as the task model. It can miss the same errors.",
 			"note": "The model that you select becomes the default reviewer for all tasks. Select Review to start."
 		},
-		"selectPoint": "Select point {{id}}",
-		"discuss": "Discuss",
-		"fixSelected": "Fix selected ({{count}})",
+		"selectPoint": "Select point {{number}}",
+		"discuss": "Get answers",
+		"fixSelected": "Fix {{count}} selected",
 		"fixSelectedTooltip": "Send the selected points to the task model. The task continues.",
 		"accept": "Accept as is",
 		"acceptTooltip": "Close the review. The files and the task do not change.",
 		"discussion": {
 			"tooltip": "The task model answers each point. Then the reviewer rules on each point that the task model disputes. No file changes.",
-			"sameModel": "The same model reviewed the work, so it discusses with itself. The discussion is less useful.",
-			"running": "The discussion is in progress",
+			"sameModel": "The same model did the work and reviewed it, so its answers are less useful.",
+			"running": "The task model answers the review",
 			"stop": "Stop",
-			"failed": "The discussion did not complete.",
-			"cancelled": "The discussion stopped.",
+			"failed": "The answers are not complete.",
+			"cancelled": "The answers stopped.",
 			"taskModel": "Task model",
 			"reviewer": "Reviewer"
 		},
 		"window": {
 			"title": "Review",
-			"show": "Show the discussion",
+			"show": "Show the review",
 			"open": "Open the review window",
 			"minimize": "Minimize",
 			"close": "Close",
 			"larger": "Make larger",
 			"smaller": "Make smaller",
 			"height": "Height of the review window",
-			"fix": "Fix:",
-			"advisory": "optional",
-			"claim": "Claim of the task model: {{status}}",
-			"finding": {
-				"blocking": "Finding: fix this",
-				"advisory": "Finding: optional"
-			},
-			"role": {
-				"author": "task model",
-				"reviewer": "reviewer"
-			},
 			"status": {
 				"reviewing": "In progress",
-				"discussing": "Discussion",
+				"answering": "A model answers",
 				"toFix": "{{count}} to fix",
 				"stopped": "Stopped",
 				"closed": "Closed"
@@ -632,7 +621,42 @@
 			"agree": "I agree.",
 			"disagree": "I disagree.",
 			"withdrawn": "I withdraw this point.",
-			"stands": "This point stands."
+			"stands": "This point stands.",
+			"by": "Review by {{name}}",
+			"kind": {
+				"blocking": "Problem",
+				"advisory": "Suggestion",
+				"claim": "Claim that has no support"
+			},
+			"outcome": {
+				"agreed": "Both agree",
+				"withdrawn": "Withdrawn",
+				"disputed": "Still disputed"
+			},
+			"you": "You",
+			"askAbout": "Ask about this",
+			"askAgain": "Ask again",
+			"sendToTaskInstead": "Send to the task instead",
+			"answering": "The model prepares an answer",
+			"noAnswer": "The question has no answer, because it stopped.",
+			"questions_one": "{{count}} question",
+			"questions_other": "{{count}} questions",
+			"generalQuestions": "Questions about the full review",
+			"discussionLog": "How the models checked the work",
+			"continued": "The task continued after this review, so the files can be different. When you select Fix, the task model checks each point against the current files.",
+			"taskRuns": "The task runs now. You can use this review when the task completes."
+		},
+		"chat": {
+			"ask": "Ask a question",
+			"task": "Continue the task",
+			"who": "The model that answers",
+			"about": "The subject of the question",
+			"author": "{{name}} (task model)",
+			"fullReview": "The full review",
+			"placeholder": "Ask a question. The review stays open.",
+			"sendReviewer": "Ask reviewer",
+			"sendAuthor": "Ask task model",
+			"sendTask": "Send to task"
 		}
 	}
 }

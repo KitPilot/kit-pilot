@@ -61,6 +61,14 @@ interface ChatTextAreaProps {
 	// is in flight.
 	canInterrupt?: boolean
 	isInterrupting?: boolean
+	/** A row above the text, for example the target of a message while a review is open. */
+	header?: React.ReactNode
+	/** Replaces the send icon with a button that has this text. */
+	sendLabel?: string
+	/** False while the message cannot be sent. The text stays in the box. */
+	canSend?: boolean
+	/** True while a message is a question about the review. The box then has the color of the review window. */
+	isReviewQuestion?: boolean
 }
 
 export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
@@ -86,6 +94,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			onEnqueueMessage,
 			canInterrupt = false,
 			isInterrupting = false,
+			header,
+			sendLabel,
+			canSend = true,
+			isReviewQuestion = false,
 		},
 		ref,
 	) => {
@@ -108,8 +120,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const [showDropdown, setShowDropdown] = useState(false)
 		const [isEffortSaving, setIsEffortSaving] = useState(false)
 		const onSend = useCallback(() => {
-			if (!isEffortSaving) sendMessage()
-		}, [isEffortSaving, sendMessage])
+			if (!isEffortSaving && canSend) sendMessage()
+		}, [isEffortSaving, canSend, sendMessage])
 		const [fileSearchResults, setFileSearchResults] = useState<SearchResult[]>([])
 		const [searchLoading, setSearchLoading] = useState(false)
 		const [searchRequestId, setSearchRequestId] = useState<string>("")
@@ -959,12 +971,14 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 						? "bg-editor-background border border-none p-2 w-full"
 						: "kitpilot-chatbox relative w-[calc(100%-16px)] ml-auto mr-auto",
 				)}
+				data-review-question={isReviewQuestion ? "true" : undefined}
 				data-has-text={!isEditMode && hasInputContent ? "true" : undefined}>
 				{!isEditMode && (
 					<div className="kitpilot-chatbox-fill" aria-hidden="true">
 						<div className="kitpilot-chatbox-fill__wash" />
 					</div>
 				)}
+				{header}
 				<div className={cn(!isEditMode && "relative")}>
 					<div
 						className={cn("chat-text-area", !isEditMode && "relative", "flex", "flex-col", "outline-none")}
@@ -1231,77 +1245,78 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 								{/* Send / Interrupt&Send / Stop button — morphs by state. While
 								    actively streaming on a top-level task, a typed message
 								    interrupts the current turn (shown as "Interrupt & send"). */}
-								{(() => {
-									// A typed message will interrupt the running turn.
-									const showInterruptSend = canInterrupt && hasInputContent && !isInterrupting
-									const label = isEditMode
-										? t("chat:pressToSend", { keyCombination: sendKeyCombination })
-										: isInterrupting
-											? t("chat:interruptAndSend.stopping")
-											: showInterruptSend
-												? t("chat:interruptAndSend.title")
-												: isStreaming
-													? t("chat:stop.title")
-													: t("chat:pressToSend", { keyCombination: sendKeyCombination })
-									// Filled/prominent for both Stop and Interrupt&Send so the
-									// destructive nature is obvious before pressing Enter.
-									const prominent = isStreaming || showInterruptSend
-									return (
-										<StandardTooltip content={label}>
-											<button
-												aria-label={label}
-												disabled={isInterrupting || (isEffortSaving && !isStreaming)}
-												onClick={
-													isInterrupting
-														? undefined
-														: showInterruptSend
-															? onSend
-															: isStreaming
-																? onStop
-																: onSend
-												}
-												className={cn(
-													"relative inline-flex items-center justify-center",
-													"bg-transparent border-none p-1.5",
-													"rounded-full min-w-[28px] min-h-[28px]",
-													"text-vscode-input-foreground",
-													"transition-all duration-200",
-													isEditMode || isStreaming || hasInputContent
-														? "opacity-100 hover:opacity-100 pointer-events-auto"
-														: "opacity-0 pointer-events-none",
-													(isEditMode || isStreaming || hasInputContent) &&
-														"hover:bg-[rgba(255,255,255,0.03)] hover:border-[rgba(255,255,255,0.15)]",
-													"focus:outline-none focus-visible:ring-1 focus-visible:ring-vscode-focusBorder",
-													(isEditMode || isStreaming || hasInputContent) &&
-														!isInterrupting &&
-														"active:bg-[rgba(255,255,255,0.1)]",
-													(isEditMode || isStreaming || hasInputContent) &&
-														!isInterrupting &&
-														"cursor-pointer",
-													isInterrupting && "opacity-60 cursor-default",
-													prominent &&
-														"bg-vscode-button-background hover:bg-vscode-button-background",
-													!prominent &&
-														!isInterrupting &&
-														(isEditMode || hasInputContent) &&
-														"kitpilot-send-ready",
-												)}>
-												{isInterrupting ? (
-													<Loader2 className="size-4 animate-spin" />
-												) : showInterruptSend ? (
-													<SendHorizontal className="size-4 text-vscode-button-foreground" />
-												) : isStreaming ? (
-													<Square className="size-4 stroke-none fill-vscode-button-foreground" />
-												) : (
-													<SendHorizontal className="size-4" />
-												)}
-											</button>
-										</StandardTooltip>
-									)
-								})()}
+								{!sendLabel &&
+									(() => {
+										// A typed message will interrupt the running turn.
+										const showInterruptSend = canInterrupt && hasInputContent && !isInterrupting
+										const label = isEditMode
+											? t("chat:pressToSend", { keyCombination: sendKeyCombination })
+											: isInterrupting
+												? t("chat:interruptAndSend.stopping")
+												: showInterruptSend
+													? t("chat:interruptAndSend.title")
+													: isStreaming
+														? t("chat:stop.title")
+														: t("chat:pressToSend", { keyCombination: sendKeyCombination })
+										// Filled/prominent for both Stop and Interrupt&Send so the
+										// destructive nature is obvious before pressing Enter.
+										const prominent = isStreaming || showInterruptSend
+										return (
+											<StandardTooltip content={label}>
+												<button
+													aria-label={label}
+													disabled={isInterrupting || (isEffortSaving && !isStreaming)}
+													onClick={
+														isInterrupting
+															? undefined
+															: showInterruptSend
+																? onSend
+																: isStreaming
+																	? onStop
+																	: onSend
+													}
+													className={cn(
+														"relative inline-flex items-center justify-center",
+														"bg-transparent border-none p-1.5",
+														"rounded-full min-w-[28px] min-h-[28px]",
+														"text-vscode-input-foreground",
+														"transition-all duration-200",
+														isEditMode || isStreaming || hasInputContent
+															? "opacity-100 hover:opacity-100 pointer-events-auto"
+															: "opacity-0 pointer-events-none",
+														(isEditMode || isStreaming || hasInputContent) &&
+															"hover:bg-[rgba(255,255,255,0.03)] hover:border-[rgba(255,255,255,0.15)]",
+														"focus:outline-none focus-visible:ring-1 focus-visible:ring-vscode-focusBorder",
+														(isEditMode || isStreaming || hasInputContent) &&
+															!isInterrupting &&
+															"active:bg-[rgba(255,255,255,0.1)]",
+														(isEditMode || isStreaming || hasInputContent) &&
+															!isInterrupting &&
+															"cursor-pointer",
+														isInterrupting && "opacity-60 cursor-default",
+														prominent &&
+															"bg-vscode-button-background hover:bg-vscode-button-background",
+														!prominent &&
+															!isInterrupting &&
+															(isEditMode || hasInputContent) &&
+															"kitpilot-send-ready",
+													)}>
+													{isInterrupting ? (
+														<Loader2 className="size-4 animate-spin" />
+													) : showInterruptSend ? (
+														<SendHorizontal className="size-4 text-vscode-button-foreground" />
+													) : isStreaming ? (
+														<Square className="size-4 stroke-none fill-vscode-button-foreground" />
+													) : (
+														<SendHorizontal className="size-4" />
+													)}
+												</button>
+											</StandardTooltip>
+										)
+									})()}
 							</div>
 
-							{!inputValue && (
+							{!inputValue && !isReviewQuestion && (
 								<div
 									className={cn(
 										"absolute left-2 z-30 flex items-center h-8 font-vscode-font-family text-vscode-editor-font-size leading-vscode-editor-line-height",
@@ -1335,29 +1350,34 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
 				<div className="flex items-center gap-2">
 					<div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-						<ModeSelector
-							value={mode}
-							title={t("chat:selectMode")}
-							onChange={handleModeChange}
-							triggerClassName="max-w-full text-ellipsis overflow-hidden flex-shrink-0"
-							modeShortcutText={modeShortcutText}
-							customModes={customModes}
-							customModePrompts={customModePrompts}
-						/>
-						<ModelSelector
-							value={apiConfiguration?.vsCodeLmModelSelector}
-							disabled={selectApiConfigDisabled || isEffortSaving}
-							title={t("chat:selectModel")}
-							onChange={handleModelChange}
-							triggerClassName="min-w-[28px] max-w-full text-ellipsis overflow-hidden flex-shrink"
-						/>
-						<ThinkingEffortSelector
-							apiConfiguration={apiConfiguration}
-							profileName={currentApiConfigName}
-							disabled={selectApiConfigDisabled}
-							onSavingChange={setIsEffortSaving}
-						/>
-						<AutoApproveDropdown triggerClassName="min-w-[28px] max-w-full text-ellipsis overflow-hidden flex-shrink" />
+						{/* These apply to the task, not to a question about the review. */}
+						{!isReviewQuestion && (
+							<>
+								<ModeSelector
+									value={mode}
+									title={t("chat:selectMode")}
+									onChange={handleModeChange}
+									triggerClassName="max-w-full text-ellipsis overflow-hidden flex-shrink-0"
+									modeShortcutText={modeShortcutText}
+									customModes={customModes}
+									customModePrompts={customModePrompts}
+								/>
+								<ModelSelector
+									value={apiConfiguration?.vsCodeLmModelSelector}
+									disabled={selectApiConfigDisabled || isEffortSaving}
+									title={t("chat:selectModel")}
+									onChange={handleModelChange}
+									triggerClassName="min-w-[28px] max-w-full text-ellipsis overflow-hidden flex-shrink"
+								/>
+								<ThinkingEffortSelector
+									apiConfiguration={apiConfiguration}
+									profileName={currentApiConfigName}
+									disabled={selectApiConfigDisabled}
+									onSavingChange={setIsEffortSaving}
+								/>
+								<AutoApproveDropdown triggerClassName="min-w-[28px] max-w-full text-ellipsis overflow-hidden flex-shrink" />
+							</>
+						)}
 					</div>
 					<div className={cn("flex flex-shrink-0 items-center gap-0.5 h-5 leading-none", "pr-2")}>
 						{isTtsPlaying && (
@@ -1381,6 +1401,15 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							</StandardTooltip>
 						)}
 						{!isEditMode ? <IndexingStatusBadge /> : null}
+						{sendLabel && (
+							<button
+								type="button"
+								disabled={!canSend || !hasInputContent || isEffortSaving}
+								onClick={onSend}
+								className="rounded-md border-none px-2 py-1 whitespace-nowrap leading-normal cursor-pointer bg-vscode-button-background text-vscode-button-foreground hover:bg-vscode-button-hoverBackground disabled:opacity-50 disabled:cursor-default">
+								{sendLabel}
+							</button>
+						)}
 					</div>
 				</div>
 			</div>

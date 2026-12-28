@@ -1,5 +1,23 @@
 # KitPilot Changelog
 
+## 0.2.25
+
+### Added
+
+- **You can now ask about a review point before you decide.** Select **Ask about this** on a point, and select which model answers. Before, KitPilot sent your question to the task, and the review closed. Now the answer shows under the point, and the review stays open. Each question uses Copilot credits, and the spending limit includes it.
+- **The chat box shows where your message goes.** While a review is open, you can ask about the review or continue the task. If you send a question by mistake, select **Send to the task instead**.
+
+### Changed
+
+- **Each review point is now a thread.** Before, the discussion was one long list, and points had names such as F1 and C2. Now each point has a number and a title. The answer of the task model is below the point, and a label shows if both models agree.
+- **A review stays open when you continue the task.** Before, you could not use the points after you sent a message. Now the review becomes one line, and you can send the points when the task completes. Reject is not available then, because it also removes the new work.
+- **The task model now knows the open review.** Before, it did not know what a point was when you wrote about it in a message.
+
+### Fixed
+
+- **A completed task with a review stays complete when you open it again.** Before, KitPilot showed it as a stopped task, and you could not use the review.
+- **KitPilot no longer loses the last messages of a task.** Before, an older copy of the messages could replace a newer copy on the disk. Then the last messages were not there when you opened the task again. Now KitPilot writes the copies in order.
+
 ## 0.2.24
 
 ### Added

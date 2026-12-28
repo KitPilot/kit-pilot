@@ -248,7 +248,7 @@ describe("TaskReviewService", () => {
 		expect(reviewOf(task)[0].decision).toBe("changes_requested")
 	})
 
-	it("marks a review stale when the prompt was answered before the decision", async () => {
+	it("does not decide while the task runs, and keeps the review open", async () => {
 		handlerMock.turns = [submit("approve")]
 		const task = createTask()
 		const service = createService()
@@ -256,7 +256,7 @@ describe("TaskReviewService", () => {
 		task.pendingAskTs = undefined
 
 		await service.decide(task as any, task.clineMessages.at(-1)!.ts, "approve")
-		expect(reviewOf(task)[0].stale).toBe(true)
+		expect(reviewOf(task)[0].stale).toBeUndefined()
 		expect(reviewOf(task)[0].decision).toBeUndefined()
 	})
 
@@ -361,7 +361,7 @@ describe("TaskReviewService", () => {
 		})
 		await service.decide(task as any, task.clineMessages.at(-1)!.ts, "reject")
 		expect(restoreCheckpoint).not.toHaveBeenCalled()
-		expect(reviewOf(task)[0]).toMatchObject({ stale: true, restored: false })
+		expect(reviewOf(task)[0].restored).toBeUndefined()
 		expect(reviewOf(task)[0].decision).toBeUndefined()
 	})
 
@@ -430,7 +430,7 @@ describe("TaskReviewService", () => {
 
 			await service.decide(task as any, reviewTs, "changes_requested")
 			const text = (task.handleWebviewAskResponse.mock.calls[0] as unknown[])[1] as string
-			expect(text).toContain("F2")
+			expect(text).toContain("Point 2 b.ts")
 			expect(text).not.toContain("Wrong import")
 			expect(reviewOf(task)[0]).toMatchObject({ decision: "changes_requested", sentIds: ["F2"] })
 		})
@@ -560,6 +560,127 @@ describe("TaskReviewService", () => {
 			lmMock.models = []
 			vscodeMock.workspace.getConfiguration = () =>
 				({ get: (_key: string, fallback: unknown) => fallback }) as any
+		})
+	})
+
+	describe("questions, and a review after the task continued", () => {
+		const findings = [
+			{ severity: "blocking", file: "a.ts", title: "Bug", detail: "Wrong." },
+			{ severity: "advisory", file: "b.ts", title: "Name", detail: "Not clear." },
+		]
+		const text = (value: string) => [{ type: "text", text: value }]
+
+		async function reviewed() {
+			handlerMock.roles = {}
+			handlerMock.turns = [submit("changes_requested", findings)]
+			const task = createTask()
+			const service = createService()
+			await service.start(task as any, 2)
+			return { task, service, reviewTs: task.clineMessages.at(-1)!.ts }
+		}
+
+		/** The user continues the task, and the task completes again. */
+		function continueTask(task: ReturnType<typeof createTask>) {
+			task.clineMessages.push(
+				{ ts: 200, type: "say", say: "user_feedback", text: "Also add a log." },
+				{ ts: 201, type: "say", say: "completion_result", text: "Done." },
+				{ ts: 202, type: "ask", ask: "completion_result", text: "" },
+			)
+			task.pendingAskTs = 202
+		}
+
+		afterEach(() => {
+			handlerMock.roles = {}
+		})
+
+		it("puts the answer under the point, and the review stays open", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.turns = [text("Users see an error.")]
+			await service.ask(task as any, reviewTs, { text: " How bad is it? ", pointId: "F1", to: "reviewer" })
+
+			const [record] = reviewOf(task)
+			expect(record.questions).toMatchObject([
+				{
+					pointId: "F1",
+					to: "reviewer",
+					text: "How bad is it?",
+					status: "done",
+					answer: "Users see an error.",
+				},
+			])
+			expect(record.requests).toBe(2)
+			expect(record.decision).toBeUndefined()
+			expect(task.handleWebviewAskResponse).not.toHaveBeenCalled()
+
+			await service.decide(task as any, reviewTs, "changes_requested")
+			const sent = task.handleWebviewAskResponse.mock.calls[0] as unknown as [string, string]
+			expect(sent[1]).toContain("Point 1 a.ts: Bug")
+			expect(sent[1]).toContain("The user asked the reviewer: How bad is it?")
+			expect(sent[1]).toContain("Users see an error.")
+			expect(sent[1]).not.toContain("Name")
+		})
+
+		it("treats an unknown point as a question about the full review", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.turns = [text("Yes.")]
+			await service.ask(task as any, reviewTs, { text: "Is it safe?", pointId: "F9", to: "author" })
+			expect(reviewOf(task)[0].questions![0]).toMatchObject({ to: "author", status: "done" })
+			expect(reviewOf(task)[0].questions![0].pointId).toBeUndefined()
+		})
+
+		it("keeps a failed question, and the same question again replaces it", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.turns = [[]]
+			await service.ask(task as any, reviewTs, { text: "Why?", pointId: "F1" })
+			expect(reviewOf(task)[0].questions).toMatchObject([
+				{ status: "failed", error: "The model did not answer within 8 requests." },
+			])
+			handlerMock.turns = [text("Because.")]
+			await service.ask(task as any, reviewTs, { text: "Why?", pointId: "F1" })
+			expect(reviewOf(task)[0].questions).toMatchObject([{ status: "done", answer: "Because." }])
+		})
+
+		it("stops the question when the user continues the task", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			handlerMock.turns = [text("Late.")]
+			const asked = service.ask(task as any, reviewTs, { text: "Why?", pointId: "F1" })
+			task.pendingAskTs = undefined
+			await asked
+			expect(reviewOf(task)[0].questions).toMatchObject([{ status: "cancelled" }])
+		})
+
+		it("sends the points after the task continued, but does not restore the files", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			continueTask(task)
+			vscodeMock.window.showWarningMessage.mockClear()
+			await service.decide(task as any, reviewTs, "reject")
+			expect(vscodeMock.window.showWarningMessage).not.toHaveBeenCalled()
+			expect(reviewOf(task)[0].decision).toBeUndefined()
+
+			await service.decide(task as any, reviewTs, "changes_requested")
+			expect(reviewOf(task)[0].decision).toBe("changes_requested")
+			expect(task.handleWebviewAskResponse).toHaveBeenCalledWith(
+				"messageResponse",
+				expect.stringContaining("Check each point against the current files first."),
+			)
+		})
+
+		it("acts on a review of a completed task that the user opened again", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			task.clineMessages.push({ ts: 300, type: "ask", ask: "resume_completed_task", text: "" })
+			task.pendingAskTs = 300
+			await service.decide(task as any, reviewTs, "approve")
+			expect(reviewOf(task)[0].decision).toBe("approve")
+		})
+
+		it("tells the task model about the open review one time, when the user continues the task", async () => {
+			const { task, service, reviewTs } = await reviewed()
+			const note = service.getOpenReviewNote(task as any, 2)
+			expect(note).toContain("Point 1 [blocking] (a.ts): Bug")
+			expect(note).toContain("Do not fix a point unless the user asks for it.")
+			expect(service.getOpenReviewNote(task as any, 202)).toBeUndefined()
+			await service.decide(task as any, reviewTs, "changes_requested")
+			expect(service.getOpenReviewNote(task as any, 2)).toBeUndefined()
 		})
 	})
 

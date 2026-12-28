@@ -702,6 +702,13 @@ export const webviewMessageHandler = async (provider: ClineProvider, message: We
 					case "discuss":
 						void review.discuss(task, ts)
 						break
+					case "ask":
+						void review.ask(task, ts, {
+							text: message.text,
+							pointId: message.values?.pointId,
+							to: message.values?.to,
+						})
+						break
 					case "stop":
 						review.stop(task)
 						break

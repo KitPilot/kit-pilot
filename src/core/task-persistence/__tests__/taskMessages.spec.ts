@@ -65,6 +65,37 @@ describe("taskMessages.saveTaskMessages", () => {
 		const [, persisted] = hoisted.safeWriteJsonMock.mock.calls[0]
 		expect(persisted).toEqual(messages)
 	})
+
+	it("writes in order, so an older list does not replace a newer list", async () => {
+		const written: number[] = []
+		let release = () => {}
+		const locked = new Promise<void>((resolve) => (release = resolve))
+		hoisted.safeWriteJsonMock.mockImplementationOnce(async (_file: string, data: any[]) => {
+			await locked
+			written.push(data.length)
+		})
+		hoisted.safeWriteJsonMock.mockImplementation(async (_file: string, data: any[]) => {
+			written.push(data.length)
+		})
+		const save = (count: number) =>
+			saveTaskMessages({ messages: Array(count).fill({}), taskId: "task-3", globalStoragePath: tmpBaseDir })
+
+		const saves = [save(1)]
+		await vi.waitFor(() => expect(hoisted.safeWriteJsonMock).toHaveBeenCalledTimes(1))
+		saves.push(save(2), save(3))
+		release()
+		await Promise.all(saves)
+		// The list with 2 messages waited, so the newest list replaced it.
+		expect(written).toEqual([1, 3])
+	})
+
+	it("writes again after a failed write", async () => {
+		hoisted.safeWriteJsonMock.mockReset()
+		hoisted.safeWriteJsonMock.mockRejectedValueOnce(new Error("disk")).mockResolvedValue(undefined)
+		const save = () => saveTaskMessages({ messages: [], taskId: "task-4", globalStoragePath: tmpBaseDir })
+		await expect(save()).rejects.toThrow("disk")
+		await expect(save()).resolves.toBeUndefined()
+	})
 })
 
 describe("taskMessages.readTaskMessages", () => {

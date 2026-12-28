@@ -7,12 +7,16 @@ import {
 	type ProviderSettings,
 	type TaskReviewDeliberation,
 	type TaskReviewPhase,
+	type TaskReviewQuestion,
 	MAX_REVIEW_LOG_ENTRIES,
 	MAX_REVIEW_LOG_TEXT,
+	MAX_REVIEW_QUESTION_TEXT,
+	findWaitingPrompt,
 	getApiProtocol,
 	getModelId,
 	getReviewPoints,
 	getSelection,
+	hasTaskContinued,
 	isRetiredProvider,
 } from "@kit-pilot/types"
 
@@ -33,11 +37,15 @@ import {
 import {
 	AUTHOR_SYSTEM_PROMPT,
 	AUTHOR_TOOLS,
+	READ_TOOLS,
 	RULING_SYSTEM_PROMPT,
 	RULING_TOOLS,
 	buildAuthorMessage,
 	buildFixRequest,
+	buildQuestionMessage,
+	buildQuestionSystemPrompt,
 	buildRulingMessage,
+	formatReviewState,
 	parseSubmitResponse,
 	parseSubmitRulings,
 } from "./deliberation"
@@ -68,6 +76,8 @@ export interface TaskReviewHost {
 const CANCELLED = "cancelled"
 const COST_LIMIT = "cost"
 const MAX_LIST_FILES = 300
+/** The most requests for one question. */
+const MAX_QUESTION_REQUESTS = 8
 /** The scheme of the read-only diff documents. It is `DIFF_VIEW_URI_SCHEME` in `DiffViewProvider`. */
 const DIFF_VIEW_URI_SCHEME = "cline-diff"
 
@@ -107,6 +117,12 @@ function addToLog(record: TaskReviewRecord, phase: TaskReviewPhase, kind: "step"
 		kind,
 		text: text.length > MAX_REVIEW_LOG_TEXT ? `${text.slice(0, MAX_REVIEW_LOG_TEXT)}…` : text,
 	})
+}
+
+/** The prompt of a completed task that waits for the user now. Undefined while the task runs. */
+function getWaitingPrompt(task: Task): number | undefined {
+	const ts = findWaitingPrompt(task.clineMessages)
+	return ts !== undefined && task.isAskPending(ts) ? ts : undefined
 }
 
 /** The number of reviews of a task that completed. Failed and cancelled reviews do not count. */
@@ -549,28 +565,26 @@ export class TaskReviewService implements vscode.Disposable {
 		}
 	}
 
-	/** Stops a running review or discussion of the task. */
+	/** Stops a running review, discussion or question of the task. */
 	stop(task: Task): void {
 		const state = this.running.get(task.taskId)
 		if (state) state.cancelled = true
 	}
 
-	/** True while the user can act on the review: it is done, not decided, and its completion prompt waits. */
+	/**
+	 * True while the user can act on the review: it is done and not decided, no
+	 * other step runs, and the task waits for the user. The task can continue
+	 * after the review. The user can act again when the task completes.
+	 */
 	private canAct(task: Task, record: TaskReviewRecord): boolean {
 		return (
 			record.status === "done" &&
 			!!record.review &&
 			!record.decision &&
 			!record.stale &&
-			record.deliberation?.status !== "running" &&
-			task.isAskPending(record.askTs)
+			!this.running.has(task.taskId) &&
+			getWaitingPrompt(task) !== undefined
 		)
-	}
-
-	private async markStale(task: Task, message: ClineMessage, record: TaskReviewRecord): Promise<void> {
-		record.stale = true
-		message.text = JSON.stringify(record)
-		await task.updateReviewMessage(message)
 	}
 
 	/** Stores the points that the user selected. It does not call a model. */
@@ -587,44 +601,42 @@ export class TaskReviewService implements vscode.Disposable {
 
 	/**
 	 * Accept as is (`approve`), Fix selected (`changes_requested`) or Reject.
-	 * Each one acts only while the reviewed completion prompt waits.
+	 * Each one acts only while the task waits for the user.
 	 */
 	async decide(task: Task, reviewTs: number, decision: TaskReviewVerdict): Promise<void> {
 		const found = this.find(task, reviewTs)
-		if (!found || found.record.status !== "done" || !found.record.review || found.record.decision) return
+		if (!found || !this.canAct(task, found.record)) return
 		const { message, record } = found
-		if (record.deliberation?.status === "running") return
-
-		if (!task.isAskPending(record.askTs)) {
-			await this.markStale(task, message, record)
-			return
-		}
+		const promptTs = getWaitingPrompt(task)!
+		const continued = hasTaskContinued(task.clineMessages, record.askTs)
 
 		const points = getReviewPoints(record.review!)
 		const selected = getSelection(record)
 		if (decision === "changes_requested" && selected.length === 0) return
 
 		if (decision === "reject") {
-			const restored = await this.restoreTaskStart(task, record.askTs)
+			// A restore also removes the work after the review, so it is not available then.
+			if (continued) return
+			const restored = await this.restoreTaskStart(task, promptTs)
 			if (restored === undefined) return
+			// The user can answer the prompt while the confirmation shows. Then the review stays open.
+			if (!restored && !task.isAskPending(promptTs)) return
 			record.restored = restored
 		}
 
-		// The user can answer the prompt while a confirmation shows.
-		if (!task.isAskPending(record.askTs)) {
-			record.stale = true
-		} else {
-			record.decision = decision
-			if (decision === "changes_requested") record.sentIds = selected
-		}
+		record.decision = decision
+		if (decision === "changes_requested") record.sentIds = selected
 		message.text = JSON.stringify(record)
 		await task.updateReviewMessage(message)
 
-		if (record.decision) this.comments.clear()
-		if (record.decision === "changes_requested") {
+		this.comments.clear()
+		if (decision === "changes_requested") {
 			task.handleWebviewAskResponse(
 				"messageResponse",
-				buildFixRequest(record.review!, points, selected, record.deliberation),
+				buildFixRequest(record.review!, points, selected, record.deliberation, {
+					questions: record.questions,
+					continued,
+				}),
 			)
 		}
 	}
@@ -649,6 +661,7 @@ export class TaskReviewService implements vscode.Disposable {
 			author: previous?.author,
 			responses: previous?.responses ?? [],
 			rulings: [],
+			promptTs: getWaitingPrompt(task),
 		}
 		record.deliberation = deliberation
 		// Remove the entries of the steps that run again.
@@ -664,10 +677,14 @@ export class TaskReviewService implements vscode.Disposable {
 				this.host.log(`[TaskReviewService] could not save the discussion: ${String(error)}`)
 			}
 		}
-		const isCancelled = () => {
-			if (!task.isAskPending(record.askTs)) state.cancelled = true
-			return state.cancelled
-		}
+		const isCancelled = this.createStopCheck(task, state)
+		const track = (phase: TaskReviewPhase) => ({
+			onProgress: (progress: string) => {
+				deliberation.progress = progress
+				addToLog(record, phase, "step", progress)
+			},
+			onText: (text: string) => addToLog(record, phase, "text", text),
+		})
 		const finish = (status: TaskReviewDeliberation["status"], error?: string) => {
 			deliberation.status = status
 			deliberation.progress = undefined
@@ -685,20 +702,27 @@ export class TaskReviewService implements vscode.Disposable {
 
 			// Step 1: the task model answers.
 			if (deliberation.responses.length === 0) {
-				const { buildApiHandler } = await import("../../api")
-				const authorSettings = task.apiConfiguration
-				const author = buildApiHandler(authorSettings)
-				deliberation.author = authorSettings.vsCodeLmModelSelector?.family ?? author.getModel().id
+				const { handler: author, settings: authorSettings } = await this.createAuthor(task)
+				deliberation.author = this.getAuthorName(task) ?? author.getModel().id
 				deliberation.progress = "The task model answers the review"
 				await save()
 
-				const answer = await this.runStep(task, record, "answer", author, authorSettings, save, isCancelled, {
-					systemPrompt: AUTHOR_SYSTEM_PROMPT,
-					tools: AUTHOR_TOOLS,
-					submit: { name: "submit_response", parse: (args) => parseSubmitResponse(args, pointIds) },
-					noSubmitError: "The task model did not answer",
-					firstMessage: buildAuthorMessage(inputs, review, points),
-				})
+				const answer = await this.runStep(
+					task,
+					record,
+					author,
+					authorSettings,
+					save,
+					isCancelled,
+					track("answer"),
+					{
+						systemPrompt: AUTHOR_SYSTEM_PROMPT,
+						tools: AUTHOR_TOOLS,
+						submit: { name: "submit_response", parse: (args) => parseSubmitResponse(args, pointIds) },
+						noSubmitError: "The task model did not answer",
+						firstMessage: buildAuthorMessage(inputs, review, points),
+					},
+				)
 				if (answer.outcome !== "done") return finish(...this.stepFailure(answer, isCancelled))
 				deliberation.responses = answer.value
 			}
@@ -714,11 +738,11 @@ export class TaskReviewService implements vscode.Disposable {
 				const ruling = await this.runStep(
 					task,
 					record,
-					"ruling",
 					reviewer.handler,
 					reviewer.settings,
 					save,
 					isCancelled,
+					track("ruling"),
 					{
 						systemPrompt: RULING_SYSTEM_PROMPT,
 						tools: RULING_TOOLS,
@@ -742,6 +766,141 @@ export class TaskReviewService implements vscode.Disposable {
 		}
 	}
 
+	/**
+	 * Asks the reviewer or the task model a question about one point, or about
+	 * the full review. The answer goes into the review, not into the task.
+	 */
+	async ask(
+		task: Task,
+		reviewTs: number,
+		question: { text?: string; pointId?: unknown; to?: unknown },
+	): Promise<void> {
+		const found = this.find(task, reviewTs)
+		const text = question.text?.trim().slice(0, MAX_REVIEW_QUESTION_TEXT)
+		if (!found || !text || !this.canAct(task, found.record)) return
+		const { message, record } = found
+		const points = getReviewPoints(record.review!)
+		const entry: TaskReviewQuestion = {
+			pointId: points.find((point) => point.id === question.pointId)?.id,
+			to: question.to === "author" ? "author" : "reviewer",
+			text,
+			status: "running",
+			progress: "Preparing the answer",
+			promptTs: getWaitingPrompt(task),
+		}
+		const state = { cancelled: false }
+		this.running.set(task.taskId, state)
+		// The same question again replaces its attempt that has no answer.
+		record.questions = [
+			...(record.questions ?? []).filter(
+				(item) => item.status === "done" || item.text !== text || item.pointId !== entry.pointId,
+			),
+			entry,
+		]
+
+		const save = async () => {
+			message.text = JSON.stringify(record)
+			try {
+				await task.updateReviewMessage(message)
+			} catch (error) {
+				this.host.log(`[TaskReviewService] could not save the question: ${String(error)}`)
+			}
+		}
+		const isCancelled = this.createStopCheck(task, state)
+		const finish = (status: TaskReviewQuestion["status"], result: { answer?: string; error?: string } = {}) => {
+			entry.status = status
+			entry.progress = undefined
+			entry.answer = result.answer
+			entry.error = result.error
+		}
+
+		try {
+			entry.name = entry.to === "reviewer" ? record.reviewer?.name : this.getAuthorName(task)
+			await save()
+			// A copy: a question must not change the diff range of the review.
+			const inputs = await this.buildInputs(task, { ...record }, record.fromHash !== undefined)
+			const { handler, settings } =
+				entry.to === "reviewer"
+					? await this.createQuestionReviewer(task, record)
+					: await this.createAuthor(task)
+			const result = await this.runStep<string>(
+				task,
+				record,
+				handler,
+				settings,
+				save,
+				isCancelled,
+				{
+					onProgress: (progress) => {
+						entry.progress = progress
+					},
+				},
+				{
+					systemPrompt: buildQuestionSystemPrompt(entry.to),
+					tools: READ_TOOLS,
+					acceptText: (answer) => answer,
+					noSubmitError: "The model did not answer",
+					maxRequests: MAX_QUESTION_REQUESTS,
+					firstMessage: buildQuestionMessage(
+						inputs,
+						{ ...record, questions: record.questions.filter((item) => item !== entry) },
+						points,
+						entry,
+						hasTaskContinued(task.clineMessages, record.askTs),
+					),
+				},
+			)
+			if (result.outcome === "done") {
+				finish("done", { answer: result.value })
+			} else {
+				const [status, error] = this.stepFailure(result, isCancelled)
+				finish(status, { error })
+			}
+		} catch (error) {
+			finish("failed", { error: error instanceof Error ? error.message : String(error) })
+		} finally {
+			this.running.delete(task.taskId)
+			await save()
+		}
+	}
+
+	private createQuestionReviewer(task: Task, record: TaskReviewRecord) {
+		if (!record.reviewer) throw new Error("The review has no reviewer model.")
+		return this.createSameReviewer(task, record.reviewer)
+	}
+
+	private async createAuthor(task: Task): Promise<{ handler: ApiHandler; settings: ProviderSettings }> {
+		const { buildApiHandler } = await import("../../api")
+		return { handler: buildApiHandler(task.apiConfiguration), settings: task.apiConfiguration }
+	}
+
+	private getAuthorName(task: Task): string | undefined {
+		return task.apiConfiguration.vsCodeLmModelSelector?.family ?? getModelId(task.apiConfiguration)
+	}
+
+	/** A step stops when the user selects Stop, or when the prompt that waited at its start gets an answer. */
+	private createStopCheck(task: Task, state: { cancelled: boolean }): () => boolean {
+		const promptTs = getWaitingPrompt(task)
+		return () => {
+			if (promptTs === undefined || !task.isAskPending(promptTs)) state.cancelled = true
+			return state.cancelled
+		}
+	}
+
+	/**
+	 * The open review for the task model, when the user continues the task and
+	 * does not decide first. Without it, the model does not know what "point 2"
+	 * is. `promptTs` is the prompt that the user answered.
+	 */
+	getOpenReviewNote(task: Task, promptTs: number): string | undefined {
+		const latest = reviewMessages(task).at(-1)?.record
+		if (!latest?.review || latest.status !== "done" || latest.decision || latest.stale) return undefined
+		if (latest.askTs !== promptTs) return undefined
+		const points = getReviewPoints(latest.review)
+		if (points.length === 0) return undefined
+		return `<open_review>\nA second model reviewed your work. The user did not decide on these points yet. Use them only to understand the message of the user. Do not fix a point unless the user asks for it.\n\n${formatReviewState(latest, points)}\n</open_review>`
+	}
+
 	private stepFailure(
 		result: Exclude<RunAgentResult<unknown>, { outcome: "done" }>,
 		isCancelled: () => boolean,
@@ -750,7 +909,7 @@ export class TaskReviewService implements vscode.Disposable {
 		if (result.outcome === "stopped") {
 			return [
 				"failed",
-				"The discussion stopped because the spending limit is reached. Increase the limit, then select Retry.",
+				"This step stopped because the spending limit is reached. Increase the limit, then try again.",
 			]
 		}
 		return ["failed", result.error]
@@ -760,12 +919,15 @@ export class TaskReviewService implements vscode.Disposable {
 	private runStep<T>(
 		task: Task,
 		record: TaskReviewRecord,
-		phase: TaskReviewPhase,
 		handler: ApiHandler,
 		settings: ProviderSettings,
 		save: () => Promise<void>,
 		isCancelled: () => boolean,
-		options: Pick<RunAgentOptions<T>, "systemPrompt" | "tools" | "submit" | "noSubmitError" | "firstMessage">,
+		track: { onProgress(progress: string): void; onText?(text: string): void },
+		options: Pick<
+			RunAgentOptions<T>,
+			"systemPrompt" | "tools" | "submit" | "acceptText" | "noSubmitError" | "firstMessage" | "maxRequests"
+		>,
 	): Promise<RunAgentResult<T>> {
 		return runAgent<T>({
 			...options,
@@ -786,12 +948,11 @@ export class TaskReviewService implements vscode.Disposable {
 				void save()
 			},
 			onProgress: (progress) => {
-				if (record.deliberation?.status === "running") record.deliberation.progress = progress
-				addToLog(record, phase, "step", progress)
+				track.onProgress(progress)
 				void save()
 			},
 			onText: (text) => {
-				addToLog(record, phase, "text", text)
+				track.onText?.(text)
 				void save()
 			},
 		})
